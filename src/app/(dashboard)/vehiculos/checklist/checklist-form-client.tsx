@@ -95,6 +95,7 @@ const CHOFERES_HABILITADOS_CHECKLIST = [
   "ACOSTA JOEL",
   "RIVERO LAUREANO",
   "CORDONE LUIS",
+  "CARDOZO DANIEL",
 ]
 
 // Maquinistas habilitados para el checklist de autoelevador. No están en el
