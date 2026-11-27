@@ -3,12 +3,16 @@ import type {
   PiramideDesglose,
 } from "@/components/reportes-seguridad/piramide-seguridad"
 import type { ReporteSeguridadTipoAccidente } from "@/types/database"
+import { esInItinere } from "@/lib/seguridad/in-itinere"
 
 /** Lo mínimo que necesita el cálculo (sirve para ReporteSeguridad y ...ConAutor). */
 interface ReporteParaPiramide {
   fecha: string
   tipo_accidente: ReporteSeguridadTipoAccidente | null
   area: string | null
+  /** Para excluir los accidentes in itinere (ver lib/seguridad/in-itinere). */
+  tipo?: string | null
+  quien_que?: string | null
 }
 
 export interface PiramidesPorArea {
@@ -64,6 +68,8 @@ export function calcularPiramides(
 
   for (const r of reportes) {
     if (!r.tipo_accidente) continue
+    // In itinere: se reporta e investiga, pero no suma a la pirámide.
+    if (esInItinere(r)) continue
     const y = Number(r.fecha.slice(0, 4))
     const m = Number(r.fecha.slice(5, 7))
     if (y !== anio) continue

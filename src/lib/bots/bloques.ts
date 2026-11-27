@@ -3,6 +3,7 @@
 // resultados del pilar. Los arma el código con los datos tal cual (el modelo
 // no los toca), así que no hay números para validar.
 
+import { FILTRO_SIN_IN_ITINERE } from "@/lib/seguridad/in-itinere"
 import { getPlanesUnificados } from "@/actions/planes-unificados"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { runAsSystem } from "@/lib/system-context"
@@ -49,6 +50,8 @@ export async function bloqueSeguridad(bot: BotPilar, hoy: string): Promise<strin
       .from("reportes_seguridad")
       .select("fecha")
       .eq("tipo", "accidente")
+      // In itinere no corta los días sin accidente (manual DPO).
+      .or(FILTRO_SIN_IN_ITINERE)
       .lte("fecha", hoy)
       .order("fecha", { ascending: false })
       .limit(1),
@@ -130,6 +133,8 @@ export async function seguridadOperacion(hoy: string): Promise<string[]> {
       .from("reportes_seguridad")
       .select("fecha")
       .eq("tipo", "accidente")
+      // In itinere no corta los días sin accidente (manual DPO).
+      .or(FILTRO_SIN_IN_ITINERE)
       .lte("fecha", hoy)
       .order("fecha", { ascending: false })
       .limit(1),

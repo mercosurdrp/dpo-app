@@ -1,5 +1,6 @@
 "use server"
 
+import { esInItinere } from "@/lib/seguridad/in-itinere"
 import { createClient } from "@/lib/supabase/server"
 import { getPool } from "@/lib/mercosur-dashboard"
 import { requireAuth } from "@/lib/session"
@@ -344,7 +345,7 @@ async function calcularCuadroMensual(): Promise<CuadroMensual> {
     // "días sin accidentes" mirando hacia atrás de cada mes.
     supabase
       .from("reportes_seguridad")
-      .select("tipo_accidente, fecha")
+      .select("tipo, tipo_accidente, fecha, quien_que")
       .lte("fecha", hasta)
       .order("fecha", { ascending: true }),
     ventasDiariasTodas(),
@@ -357,10 +358,16 @@ async function calcularCuadroMensual(): Promise<CuadroMensual> {
   ])
 
   // ── SEGURIDAD ──
-  const reportes = (repRes.data ?? []) as Array<{
-    tipo_accidente: string | null
-    fecha: string
-  }>
+  // In itinere: se reporta e investiga pero no suma a LTI/TRI ni corta los
+  // días sin accidente (manual DPO; ver lib/seguridad/in-itinere).
+  const reportes = (
+    (repRes.data ?? []) as Array<{
+      tipo: string | null
+      tipo_accidente: string | null
+      fecha: string
+      quien_que: string | null
+    }>
+  ).filter((r) => !esInItinere(r))
   const ltiFechas = reportes
     .filter((r) => (r.tipo_accidente ?? "").toLowerCase() === "lti")
     .map((r) => r.fecha)

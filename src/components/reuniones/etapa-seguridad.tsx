@@ -29,6 +29,7 @@ import {
   type PiramideItem,
 } from "@/components/reportes-seguridad/piramide-seguridad"
 import { calcularPiramides } from "@/lib/seguridad/piramide"
+import { esInItinere } from "@/lib/seguridad/in-itinere"
 import { BenchSeguridadSection } from "@/components/reuniones/bench-seguridad"
 import { ReporteDetalleDialog } from "@/components/reportes-seguridad/reporte-detalle-dialog"
 import {
@@ -201,6 +202,8 @@ export function EtapaSeguridad({
     let max: string | null = null
     for (const r of reportes) {
       if (r.tipo !== "accidente") continue
+      // In itinere no corta los días sin accidente (manual DPO).
+      if (esInItinere(r)) continue
       if (max === null || r.fecha > max) max = r.fecha
     }
     if (!max) return { diasSinAccidente: null as number | null, ultimoAccidente: null as string | null }

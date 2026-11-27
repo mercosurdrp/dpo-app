@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { createClient } from "@supabase/supabase-js"
 import { IS_MISIONES } from "@/lib/empresa"
+import { esInItinere } from "@/lib/seguridad/in-itinere"
 
 export const dynamic = "force-dynamic"
 
@@ -40,7 +41,7 @@ export async function GET(request: NextRequest) {
 
   const { data, error } = await supabase
     .from("reportes_seguridad")
-    .select("tipo, tipo_accidente, fecha")
+    .select("tipo, tipo_accidente, fecha, quien_que")
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
@@ -56,6 +57,8 @@ export async function GET(request: NextRequest) {
   for (const r of data ?? []) {
     const fecha: string | null = r.fecha
     if (!fecha) continue
+    // In itinere: se reporta pero no suma a la pirámide ni corta los días.
+    if (esInItinere(r)) continue
     // Días sin accidente: último reporte tipo "accidente" (cualquier período)
     if (r.tipo === "accidente" && (ultimoAccidente === null || fecha > ultimoAccidente)) {
       ultimoAccidente = fecha

@@ -7,6 +7,7 @@
 // Lo accionable del día (reportes nuevos, qué planes vencieron) va en
 // `novedades`, armadas por el código.
 
+import { FILTRO_SIN_IN_ITINERE } from "@/lib/seguridad/in-itinere"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { esFeriado } from "@/lib/feriados-ar"
 import { estadoIndicador } from "@/lib/reuniones/semaforo"
@@ -162,6 +163,8 @@ export async function armarContextoSeguridad(bot: BotPilar, hoy: string): Promis
       .from("reportes_seguridad")
       .select("fecha")
       .eq("tipo", "accidente")
+      // In itinere no corta los días sin accidente (manual DPO).
+      .or(FILTRO_SIN_IN_ITINERE)
       .lte("fecha", hoy)
       .order("fecha", { ascending: false })
       .limit(1),

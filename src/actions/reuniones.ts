@@ -1,5 +1,6 @@
 "use server"
 
+import { esInItinere } from "@/lib/seguridad/in-itinere"
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -3067,7 +3068,7 @@ async function getIndicadoresMesCore(
     const qReportesSeguridad = () =>
       supabase
         .from("reportes_seguridad")
-        .select("fecha, tipo_accidente")
+        .select("fecha, tipo_accidente, tipo, quien_que")
         .gte("fecha", fechaDesde)
         .lte("fecha", fechaHasta)
         .not("tipo_accidente", "is", null)
@@ -3338,8 +3339,11 @@ async function getIndicadoresMesCore(
       for (const r of (reportesRaw ?? []) as Array<{
         fecha: string
         tipo_accidente: string | null
+        tipo: string | null
+        quien_que: string | null
       }>) {
         if (r.tipo_accidente !== "sho") continue
+        if (esInItinere(r)) continue // in itinere: no suma (manual DPO)
         shoPorFecha[r.fecha] = (shoPorFecha[r.fecha] ?? 0) + 1
       }
     }

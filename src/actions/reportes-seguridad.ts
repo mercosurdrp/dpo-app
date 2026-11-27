@@ -19,6 +19,7 @@ import type {
   ReporteSeguridadTipoSif,
   ReporteSeguridadTipoAccidente,
 } from "@/types/database"
+import { MARCA_IN_ITINERE } from "@/lib/seguridad/in-itinere"
 
 const DASHBOARD_PATH = "/reportes-seguridad"
 const BUCKET = "reportes-seguridad"
@@ -105,7 +106,13 @@ function normalizeReporteFields(input: ReporteInput) {
     sif: input.sif ?? null,
     tipo_sif: input.tipo_sif ?? null,
     tipo_accidente: input.tipo_accidente ?? null,
-    quien_que: !esAccIncid ? input.quien_que?.trim() || null : null,
+    // Accidentes: `quien_que` lleva la marca in itinere (NULL = laboral);
+    // ver lib/seguridad/in-itinere. Incidentes: siempre NULL.
+    quien_que: !esAccIncid
+      ? input.quien_que?.trim() || null
+      : input.tipo === "accidente" && input.quien_que === MARCA_IN_ITINERE
+        ? MARCA_IN_ITINERE
+        : null,
   }
 }
 

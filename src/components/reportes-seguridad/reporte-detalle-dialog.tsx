@@ -38,6 +38,11 @@ import {
   type ReporteSeguridadDetalle,
   type UserRole,
 } from "@/types/database"
+import {
+  CLASE_ACCIDENTE_LABELS,
+  claseAccidenteDe,
+  esInItinere,
+} from "@/lib/seguridad/in-itinere"
 
 function formatDate(iso: string): string {
   const [y, m, d] = iso.split("-")
@@ -162,6 +167,24 @@ export function ReporteDetalleDialog({
                     className="bg-orange-100 text-orange-700"
                   >
                     {REPORTE_SEGURIDAD_TIPO_ACCIDENTE_LABELS[detalle.tipo_accidente]}
+                  </Badge>
+                )}
+                {detalle.tipo === "accidente" && (
+                  <Badge
+                    variant="secondary"
+                    className={
+                      esInItinere(detalle)
+                        ? "bg-sky-100 text-sky-700"
+                        : "bg-slate-100 text-slate-700"
+                    }
+                    title={
+                      esInItinere(detalle)
+                        ? "Se reporta e investiga, pero no suma a la pirámide"
+                        : undefined
+                    }
+                  >
+                    {CLASE_ACCIDENTE_LABELS[claseAccidenteDe(detalle)]}
+                    {esInItinere(detalle) ? " · no suma a la pirámide" : ""}
                   </Badge>
                 )}
               </div>

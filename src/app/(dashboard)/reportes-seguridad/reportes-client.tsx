@@ -46,6 +46,7 @@ import {
   type ReporteSeguridadLocalidad,
   type UserRole,
 } from "@/types/database"
+import { esInItinere } from "@/lib/seguridad/in-itinere"
 
 const MESES = [
   "Enero",
@@ -122,6 +123,8 @@ export function ReportesSeguridadClient({
     let max: string | null = null
     for (const r of reportes) {
       if (r.tipo !== "accidente") continue
+      // In itinere no corta los días sin accidente (manual DPO).
+      if (esInItinere(r)) continue
       if (max === null || r.fecha > max) max = r.fecha
     }
     if (!max) return { diasSinAccidente: null as number | null, ultimoAccidente: null as string | null }
@@ -164,6 +167,7 @@ export function ReportesSeguridadClient({
     const triSet = new Set(["lti", "mdi", "mti"])
     for (const r of reportes) {
       if (!r.tipo_accidente) continue
+      if (esInItinere(r)) continue // in itinere: no suma (manual DPO)
       const y = Number(r.fecha.slice(0, 4))
       if (y !== indAnio) continue
       const isLti = r.tipo_accidente === "lti"
@@ -521,9 +525,18 @@ export function ReportesSeguridadClient({
                       >
                         {REPORTE_SEGURIDAD_TIPO_ACCIDENTE_LABELS[r.tipo_accidente]}
                       </Badge>
-                    ) : (
+                    ) : null}
+                    {esInItinere(r) ? (
+                      <Badge
+                        variant="secondary"
+                        className="ml-1 bg-sky-100 text-sky-700"
+                        title="Accidente in itinere: se reporta e investiga, pero no suma a la pirámide"
+                      >
+                        In itinere
+                      </Badge>
+                    ) : !r.tipo_accidente ? (
                       <span className="text-muted-foreground">—</span>
-                    )}
+                    ) : null}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {r.localidad ? REPORTE_SEGURIDAD_LOCALIDAD_LABELS[r.localidad] : "—"}

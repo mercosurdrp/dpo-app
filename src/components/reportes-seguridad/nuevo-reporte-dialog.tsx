@@ -24,6 +24,15 @@ import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/client"
 import { createReporte, updateReporte } from "@/actions/reportes-seguridad"
 import {
+  CLASES_ACCIDENTE,
+  CLASE_ACCIDENTE_AYUDA,
+  CLASE_ACCIDENTE_LABELS,
+  MARCA_IN_ITINERE,
+  claseAccidenteDe,
+  esInItinere,
+  type ClaseAccidente,
+} from "@/lib/seguridad/in-itinere"
+import {
   REPORTE_SEGURIDAD_TIPO_LABELS,
   REPORTE_SEGURIDAD_LOCALIDAD_LABELS,
   REPORTE_SEGURIDAD_AREA_LABELS,
@@ -154,6 +163,8 @@ export function NuevoReporteDialog({
   >("")
 
   const [quienQue, setQuienQue] = useState<string>("")
+  // Sólo accidentes: laboral (suma a la pirámide) o in itinere (no suma).
+  const [claseAccidente, setClaseAccidente] = useState<ClaseAccidente | "">("")
 
   const [files, setFiles] = useState<File[]>([])
 
@@ -182,7 +193,11 @@ export function NuevoReporteDialog({
       )
       setTipoSif(sifSeleccionDeReporte(reporte) ?? "")
       setTipoAccidente(reporte.tipo_accidente ?? "")
-      setQuienQue(reporte.quien_que ?? "")
+      // En accidentes `quien_que` guarda la marca in itinere, no texto libre.
+      setClaseAccidente(
+        reporte.tipo === "accidente" ? claseAccidenteDe(reporte) : ""
+      )
+      setQuienQue(esInItinere(reporte) ? "" : (reporte.quien_que ?? ""))
       setFiles([])
     } else {
       resetFields()
@@ -204,6 +219,7 @@ export function NuevoReporteDialog({
     setTipoSif("")
     setTipoAccidente("")
     setQuienQue("")
+    setClaseAccidente("")
     setFiles([])
     if (fileInputRef.current) fileInputRef.current.value = ""
   }
@@ -278,6 +294,10 @@ export function NuevoReporteDialog({
       return
     }
     if (tipo === "accidente") {
+      if (!claseAccidente) {
+        toast.error("Indicá si es accidente laboral o in itinere")
+        return
+      }
       if (!tipoSif) {
         toast.error("Tipo de SIF es obligatorio para accidentes")
         return
@@ -313,7 +333,11 @@ export function NuevoReporteDialog({
       tipo_sif:
         tipoSif && tipoSif !== REPORTE_SEGURIDAD_SIF_NO ? tipoSif : null,
       tipo_accidente: (tipoAccidente || null) as ReporteSeguridadTipoAccidente | null,
-      quien_que: !esAccIncid ? quienQue || null : null,
+      quien_que: !esAccIncid
+        ? quienQue || null
+        : tipo === "accidente" && claseAccidente === "in_itinere"
+          ? MARCA_IN_ITINERE
+          : null,
     }
 
     startTransition(async () => {
@@ -446,6 +470,44 @@ export function NuevoReporteDialog({
               />
             </div>
           </div>
+
+          {/* Accidente laboral vs in itinere (manual DPO) */}
+          {tipo === "accidente" && (
+            <div className="space-y-2">
+              <Label>Clase de accidente *</Label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {CLASES_ACCIDENTE.map((c) => {
+                  const activo = claseAccidente === c
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-pressed={activo}
+                      onClick={() => {
+                        setClaseAccidente(c)
+                        // In itinere = trayecto casa ↔ trabajo: siempre fuera del CD.
+                        if (c === "in_itinere") setDentroCD("fuera")
+                      }}
+                      className={`rounded-md border p-3 text-left transition-colors ${
+                        activo
+                          ? c === "in_itinere"
+                            ? "border-sky-500 bg-sky-50 ring-1 ring-sky-500 dark:bg-sky-950/40"
+                            : "border-orange-500 bg-orange-50 ring-1 ring-orange-500 dark:bg-orange-950/40"
+                          : "hover:bg-muted/50"
+                      }`}
+                    >
+                      <span className="block text-sm font-medium">
+                        {CLASE_ACCIDENTE_LABELS[c]}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {CLASE_ACCIDENTE_AYUDA[c]}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Lugar / Localidad / Área */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
