@@ -1218,18 +1218,23 @@ function TallerPanel({
   return (
     <div className="space-y-3 rounded-md border border-border p-3">
       <div>
-        <p className="text-sm font-medium">Finalizar esta orden</p>
+        {/* 🚨 Se llamaba "Finalizar esta orden" y se leía como "cerrar el
+            trabajo": el que acababa de dejar la unidad en el taller no se
+            animaba a tocarlo. Lo que finaliza es la PROGRAMACIÓN, no la
+            reparación. La pregunta deja claro que primero hay que elegir, y que
+            una de las dos opciones es "todavía no volvió". */}
+        <p className="text-sm font-medium">¿Qué pasó con esta orden?</p>
         <p className="text-xs text-muted-foreground">
-          Con cualquiera de las dos se crea la orden de trabajo con estos mismos datos: no hay que
-          cargarla de nuevo en otra pantalla.
+          Elegí una de las dos. Con cualquiera se crea la orden de trabajo con estos mismos datos:
+          no hay que cargarla de nuevo en otra pantalla.
         </p>
       </div>
 
       <div className="grid grid-cols-2 gap-2">
         {(
           [
-            ["resuelta", "Ya se resolvió", "El trabajo está hecho"],
-            ["en_taller", "Está en el taller", `${ot.dominio} todavía no volvió`],
+            ["resuelta", "Ya se resolvió", `El trabajo está hecho y ${ot.dominio} volvió`],
+            ["en_taller", "Está en el taller", `${ot.dominio} se llevó y todavía no volvió`],
           ] as const
         ).map(([valor, titulo, ayuda]) => (
           <button
