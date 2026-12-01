@@ -63,6 +63,7 @@ export const INDICADORES: IndicadorDef[] = [
   // ── Flota ──
   { id: "tiempo_ruta", pilar: "Flota", nombre: "Tiempo prom. en ruta", unidad: "hs", meta: null, mejor_si: "sin", resumen: "promedio", nota: "Promedio de duración puerta a puerta de las rutas finalizadas (Foxtrot)." },
   { id: "horas_ruta", pilar: "Flota", nombre: "Horas en ruta", unidad: "hs", meta: null, mejor_si: "sin", resumen: "suma", nota: "Total de horas en la calle del mes: suma de la duración puerta a puerta de las rutas finalizadas (Foxtrot). Misma base que el tiempo promedio." },
+  { id: "horas_hombre_ruta", pilar: "Flota", nombre: "Horas-hombre en ruta", unidad: "hs", meta: null, mejor_si: "sin", resumen: "suma", nota: "Horas en ruta de cada viaje × su tripulación (chofer + ayudantes del egreso), sumadas viaje por viaje sobre los mismos camiones a la calle del TLP. Horas = checklist de retorno; si falta, el promedio de ese camión. Tripulación = egreso de portería; si falta, el promedio de ese camión. Enero a marzo no tienen checklist: van con el cierre del TLP (viajes × FTE × horas promedio). Es el denominador del TLP." },
   { id: "camiones_dia", pilar: "Flota", nombre: "Camiones por día", unidad: "u.", meta: null, mejor_si: "sin", resumen: "promedio", nota: "Promedio de rutas/camiones que salieron a reparto por día con actividad." },
   { id: "mantenimiento", pilar: "Flota", nombre: "% Cumpl. mantenimiento", unidad: "%", meta: 90, mejor_si: "mayor", resumen: "ultimo", nota: "Sin histórico mensual disponible aún: sólo se puede ver el estado actual del plan." },
 

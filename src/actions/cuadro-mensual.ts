@@ -31,7 +31,8 @@ import { contarTripulacion } from "@/lib/tml/calculo"
 import { SELECT_RUTA_LIMPIA, esRutaLimpia } from "@/lib/foxtrot/ruta-limpia"
 import { SEGUNDAS_VUELTAS } from "@/lib/tlp/segundas-vueltas"
 import { ceqGescomPorViaje } from "@/lib/tlp/ceq-gescom"
-import { normPatente } from "@/lib/tlp/calc"
+import { fetchViajesTlp, normPatente } from "@/lib/tlp/calc"
+import { historicoEnRango } from "@/lib/tlp/historico"
 import { cumplimientoPct } from "@/lib/ocupacion-bodega"
 
 type Result<T> = { data: T } | { error: string }
@@ -339,7 +340,28 @@ async function calcularCuadroMensual(): Promise<CuadroMensual> {
   // ── Fetches de rango (en paralelo) ──
   // reportes_seguridad está muy por debajo de 1000 filas en el rango, así que
   // no necesita paginación.
-  const [repRes, ventasRows, mostradorRows, rechazosRows, foxRows, egresosRows, camionesPorMes, obRows] =
+  // Horas-hombre en ruta: el mismo motor viaje a viaje del TLP (~6 s el año).
+  // Si falla, la fila queda en gris pero el resto del cuadro sale igual.
+  async function horasHombrePorMes(): Promise<Record<string, number> | null> {
+    try {
+      const { viajes } = await fetchViajesTlp(supabase, desde, hasta)
+      const porMes: Record<string, number> = {}
+      for (const v of viajes) {
+        const mes = v.fecha.slice(0, 7)
+        porMes[mes] = (porMes[mes] ?? 0) + v.horasRuta * v.fte
+      }
+      // Enero–marzo: sin checklist de retorno ⇒ cierre del TLP (ver lib/tlp/historico).
+      for (const [m, h] of historicoEnRango(desde, hasta).meses) {
+        porMes[`${desde.slice(0, 4)}-${String(m).padStart(2, "0")}`] = h.hh
+      }
+      return porMes
+    } catch (e) {
+      console.error("[cuadro-mensual] horas-hombre en ruta:", e)
+      return null
+    }
+  }
+
+  const [repRes, ventasRows, mostradorRows, rechazosRows, foxRows, egresosRows, camionesPorMes, obRows, hhPorMes] =
     await Promise.all([
     // Seguridad: traigo TODO el histórico ≤ hasta (sin gte) para poder calcular
     // "días sin accidentes" mirando hacia atrás de cada mes.
@@ -355,6 +377,7 @@ async function calcularCuadroMensual(): Promise<CuadroMensual> {
     egresosTodos(),
     camionesDiaPorMes(),
     ocupacionBodegaTodas(),
+    horasHombrePorMes(),
   ])
 
   // ── SEGURIDAD ──
@@ -671,6 +694,12 @@ async function calcularCuadroMensual(): Promise<CuadroMensual> {
         acc && acc.tiempos.length > 0
           ? acc.tiempos.reduce((a, b) => a + b, 0) / 60
           : null,
+      parcial: esActual,
+    }
+    const hh = hhPorMes?.[mes]
+    celdas.horas_hombre_ruta[mes] = {
+      mes,
+      valor: hh != null && hh > 0 ? Math.round(hh * 10) / 10 : null,
       parcial: esActual,
     }
     celdas.camiones_dia[mes] = {
