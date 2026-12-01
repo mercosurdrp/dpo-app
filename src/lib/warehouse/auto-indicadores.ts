@@ -8,7 +8,7 @@
  *   - /api/shared/load?module=ocupacion    → Capacidad utilizada por día
  *   - /api/shared/load?module=productividad-picking → bul/HH por operario
  *   - «Errores picking» de control-stay (/api/errores: histórico de la hoja + controles del stay) → errores por operario
- * y computa por día apertura por operador (Troli/Galvez/Ovejero/Selenzo).
+ * y computa por día apertura por operador (Troli/Galvez/Ovejero/Selenzo/Cejas).
  *
  * Esto reemplaza al esquema anterior que hacía 4 fetches en cada apertura
  * de reunión y tardaba 5-15s en cold start. Ahora la apertura solo lee 1
@@ -54,6 +54,7 @@ export const OPERADORES_APERTURA = [
   "Galvez",
   "Ovejero",
   "Selenzo",
+  "Cejas",
 ] as const
 export type OperadorApertura = (typeof OPERADORES_APERTURA)[number]
 
