@@ -2532,7 +2532,11 @@ export async function upsertPlanChecklist(
             movimiento_id: movimientoId,
           }
         : {}),
-      ...(hayOt ? { ot_id: otId } : {}),
+      // `otIdFinal`, no `otId`: cuando la OT la crea esta misma acción (la OT
+      // interna de depósito) el formulario manda ot_id vacío, y guardar el
+      // valor del form dejaba el plan sin vínculo. La OT quedaba creada y el
+      // círculo plan→OT del DPO 2.4 / R2.4.1 no cerraba.
+      ...(hayOt ? { ot_id: otIdFinal } : {}),
       ...(sigueResuelto ? {} : { updated_at: new Date().toISOString() }),
     }
 
