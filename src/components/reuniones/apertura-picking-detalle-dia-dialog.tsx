@@ -87,6 +87,7 @@ export function AperturaPickingDetalleDiaDialog({
     Ovejero: "",
     Selenzo: "",
     Cejas: "",
+    Pereyra: "",
   })
   const [saving, startSaving] = useTransition()
   const [savingFor, setSavingFor] = useState<OperadorApertura | null>(null)
@@ -107,6 +108,7 @@ export function AperturaPickingDetalleDiaDialog({
         Ovejero: "",
         Selenzo: "",
         Cejas: "",
+        Pereyra: "",
       }
       for (const fila of res.data.filas) {
         if (fila.bul_hh_manual !== null && fila.bul_hh_manual !== undefined) {
