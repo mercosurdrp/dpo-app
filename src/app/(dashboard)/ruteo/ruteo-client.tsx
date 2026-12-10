@@ -39,6 +39,7 @@ import {
   finalizarRuteo,
   setFinPreventa,
   setComentarioRuteo,
+  setHoraFinRuteo,
   listarRuteoHistorial,
   type RuteoCierre,
 } from "@/actions/ruteo"
@@ -123,6 +124,7 @@ const fueraDeSla = (
 }
 
 const FORM_INICIAL = {
+  hora_fin: "",
   pergamino_bultos: "",
   pergamino_clientes: "",
   ramallo_bultos: "",
@@ -226,6 +228,21 @@ export function RuteoClient({
     })
   }
 
+  // Corrige la hora de fin de un ruteo ya cerrado (hoy o un día del historial).
+  function handleCorregirHoraFin(id: string, hora: string) {
+    startTransition(async () => {
+      const res = await setHoraFinRuteo(id, hora)
+      if ("error" in res) {
+        toast.error(res.error)
+        return
+      }
+      toast.success("Hora de fin corregida")
+      setDia((d) => (d?.id === res.data.id ? res.data : d))
+      setHistorial((h) => h.map((c) => (c.id === res.data.id ? res.data : c)))
+      setSel((sl) => (sl?.id === res.data.id ? res.data : sl))
+    })
+  }
+
   function handleFinalizar() {
     if (!dia) return
     startTransition(async () => {
@@ -237,6 +254,7 @@ export function RuteoClient({
         ramallo_clientes: Number(form.ramallo_clientes || 0),
         bultos_no_ruteados: Number(form.bultos_no_ruteados || 0),
         notas: form.notas,
+        hora_manual: form.hora_fin || null,
       })
       if ("error" in res) {
         toast.error(res.error)
@@ -286,6 +304,7 @@ export function RuteoClient({
           onIniciar={handleIniciar}
           onAbrirForm={() => setMostrarForm(true)}
           onComentario={(t) => handleComentario("ruteo", t)}
+          onCorregirHora={(h) => dia && handleCorregirHoraFin(dia.id, h)}
         />
       </div>
 
@@ -337,6 +356,20 @@ export function RuteoClient({
           </div>
 
           <div className="mt-4">
+            <Label className="mb-1.5 text-xs">Hora de cierre (opcional)</Label>
+            <Input
+              type="time"
+              value={form.hora_fin}
+              onChange={(e) => set("hora_fin", e.target.value)}
+              className="w-[8rem]"
+            />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Vacío = la hora de ahora. Cargala si el ruteo terminó antes y el
+              cierre se registra después.
+            </p>
+          </div>
+
+          <div className="mt-4">
             <Label className="mb-1.5 text-xs">Notas (opcional)</Label>
             <Textarea
               rows={1}
@@ -377,6 +410,8 @@ export function RuteoClient({
           ocup={ocup}
           loading={loadingOcup}
           cargaIndex={cargaIndex}
+          pending={pending}
+          onCorregirHora={(h) => handleCorregirHoraFin(sel.id, h)}
           onClose={() => setSel(null)}
         />
       )}
@@ -674,6 +709,7 @@ function BloqueEstado({
   onIniciar,
   onAbrirForm,
   onComentario,
+  onCorregirHora,
 }: {
   dia: RuteoCierre | null
   pending: boolean
@@ -681,6 +717,7 @@ function BloqueEstado({
   onIniciar: () => void
   onAbrirForm: () => void
   onComentario: (texto: string) => void
+  onCorregirHora: (hora: string) => void
 }) {
   // Sin iniciar (o solo con fin de preventa registrado).
   if (!dia || dia.estado === "pendiente") {
@@ -758,6 +795,13 @@ function BloqueEstado({
         <span className="font-semibold tabular-nums">{totalBultos}</span> blt ·{" "}
         <span className="font-semibold tabular-nums">{totalClientes}</span> cli
       </p>
+      <div className="mt-1.5">
+        <EditarHoraFin
+          hora={dia.hora_fin}
+          pending={pending}
+          onGuardar={onCorregirHora}
+        />
+      </div>
       <ComentarioJustificativo
         valor={dia.notas}
         fuera={fuera}
@@ -765,6 +809,77 @@ function BloqueEstado({
         onGuardar={onComentario}
       />
     </div>
+  )
+}
+
+// Corrección de la hora de fin de un ruteo ya cerrado. "oscuro" es para el
+// header indigo del panel de detalle.
+function EditarHoraFin({
+  hora,
+  pending,
+  oscuro = false,
+  onGuardar,
+}: {
+  hora: string | null
+  pending: boolean
+  oscuro?: boolean
+  onGuardar: (hora: string) => void
+}) {
+  const [editando, setEditando] = useState(false)
+  const [valor, setValor] = useState("")
+
+  if (!editando) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setValor(hora ? horaHHmm(hora) : "")
+          setEditando(true)
+        }}
+        disabled={pending}
+        className={
+          oscuro
+            ? "inline-flex items-center gap-1 text-xs text-indigo-100 underline hover:text-white"
+            : "inline-flex items-center gap-1 text-xs text-slate-500 underline hover:text-slate-700"
+        }
+      >
+        <Pencil className="size-3" />
+        Corregir hora de fin
+      </button>
+    )
+  }
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <Input
+        type="time"
+        value={valor}
+        onChange={(e) => setValor(e.target.value)}
+        className="h-8 w-[7.5rem] bg-white text-slate-900"
+        autoFocus
+      />
+      <Button
+        size="sm"
+        className="h-8"
+        disabled={pending || !valor}
+        onClick={() => {
+          onGuardar(valor)
+          setEditando(false)
+        }}
+      >
+        {pending && <Loader2 className="mr-1 size-3.5 animate-spin" />}
+        Guardar
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        className={oscuro ? "h-8 text-indigo-50 hover:bg-white/15 hover:text-white" : "h-8"}
+        onClick={() => setEditando(false)}
+        disabled={pending}
+      >
+        Cancelar
+      </Button>
+    </span>
   )
 }
 
@@ -873,12 +988,16 @@ function PanelDetalleDia({
   ocup,
   loading,
   cargaIndex,
+  pending,
+  onCorregirHora,
   onClose,
 }: {
   dia: RuteoCierre
   ocup: OBResumenDia | null
   loading: boolean
   cargaIndex: Map<string, string[]>
+  pending: boolean
+  onCorregirHora: (hora: string) => void
   onClose: () => void
 }) {
   const totalBultos = dia.pergamino_bultos + dia.ramallo_bultos
@@ -918,6 +1037,16 @@ function PanelDetalleDia({
               {horaHHmm(dia.hora_fin_preventa)}
             </span>
           </p>
+          {dia.estado === "cerrado" && (
+            <div className="mt-1.5">
+              <EditarHoraFin
+                hora={dia.hora_fin}
+                pending={pending}
+                oscuro
+                onGuardar={onCorregirHora}
+              />
+            </div>
+          )}
         </div>
         <button
           type="button"

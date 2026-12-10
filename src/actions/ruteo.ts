@@ -37,6 +37,8 @@ export interface FinRuteoInput {
   ramallo_clientes: number
   bultos_no_ruteados: number
   notas?: string | null
+  /** Hora real del cierre "HH:MM" (ARG). Si no viene, se usa el instante del clic. */
+  hora_manual?: string | null
 }
 
 // Fecha de "hoy" en hora Argentina (UTC-3, sin DST). Evita el corrimiento de
@@ -72,13 +74,14 @@ export async function getRuteoDelDia(): Promise<Result<RuteoCierre | null>> {
 }
 
 /**
- * Construye un timestamptz ISO a partir de una hora "HH:MM" del día de hoy en
- * zona Argentina (UTC-3). Si no se pasa hora, usa el instante actual.
+ * Construye un timestamptz ISO a partir de una hora "HH:MM" en zona Argentina
+ * (UTC-3) sobre `fecha` (por defecto hoy). Si no se pasa hora, usa el instante
+ * actual.
  */
-function timestampARG(horaManual?: string): string {
+function timestampARG(horaManual?: string, fecha?: string): string {
   if (horaManual && /^\d{1,2}:\d{2}$/.test(horaManual)) {
     const [h, m] = horaManual.split(":")
-    return `${hoyARG()}T${h.padStart(2, "0")}:${m}:00-03:00`
+    return `${fecha ?? hoyARG()}T${h.padStart(2, "0")}:${m}:00-03:00`
   }
   return new Date().toISOString()
 }
@@ -241,8 +244,9 @@ export async function setComentarioRuteo(
 }
 
 /**
- * FIN DE RUTEO: setea hora_fin = now(), estado = 'cerrado' y los datos por
- * ciudad. Solo cierra una fila que esté 'en_curso'.
+ * FIN DE RUTEO: setea hora_fin (la hora manual "HH:MM" si vino, si no el
+ * instante del clic), estado = 'cerrado' y los datos por ciudad. Solo cierra
+ * una fila que esté 'en_curso'.
  */
 export async function finalizarRuteo(
   input: FinRuteoInput
@@ -252,11 +256,26 @@ export async function finalizarRuteo(
     if (IS_MISIONES) return { error: SOLO_PAMPEANA }
 
     const supabase = await createClient()
+    const hora_fin = timestampARG(input.hora_manual ?? undefined)
+
+    if (input.hora_manual) {
+      const { data: fila } = await supabase
+        .from("ruteo_cierres")
+        .select("hora_inicio")
+        .eq("id", input.id)
+        .maybeSingle()
+      const inicio =
+        (fila as { hora_inicio: string | null } | null)?.hora_inicio ?? null
+      if (inicio && new Date(hora_fin) < new Date(inicio)) {
+        return { error: "El fin no puede quedar antes del inicio del ruteo." }
+      }
+    }
+
     const { data, error } = await supabase
       .from("ruteo_cierres")
       .update({
         estado: "cerrado",
-        hora_fin: new Date().toISOString(),
+        hora_fin,
         pergamino_bultos: toIntNoNeg(input.pergamino_bultos),
         pergamino_clientes: toIntNoNeg(input.pergamino_clientes),
         ramallo_bultos: toIntNoNeg(input.ramallo_bultos),
@@ -271,6 +290,65 @@ export async function finalizarRuteo(
 
     if (error) return { error: error.message }
     if (!data) return { error: "El ruteo ya fue cerrado o no existe." }
+    revalidatePath("/ruteo")
+    return { data: data as RuteoCierre }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Error" }
+  }
+}
+
+/**
+ * Corrige la HORA DE FIN de un ruteo ya cerrado (el de hoy o uno del
+ * historial). La hora "HH:MM" se interpreta en zona Argentina sobre la FECHA
+ * de esa fila, así que corregir un día viejo no lo mueve de día. No puede
+ * quedar antes del inicio del ruteo.
+ */
+export async function setHoraFinRuteo(
+  id: string,
+  hora: string,
+): Promise<Result<RuteoCierre>> {
+  try {
+    await requireRole(["admin", "supervisor"])
+    if (IS_MISIONES) return { error: SOLO_PAMPEANA }
+    if (!/^\d{1,2}:\d{2}$/.test(hora)) {
+      return { error: "Hora inválida (HH:MM)." }
+    }
+
+    const supabase = await createClient()
+    const { data: fila, error: errFila } = await supabase
+      .from("ruteo_cierres")
+      .select("id, fecha, estado, hora_inicio")
+      .eq("id", id)
+      .maybeSingle()
+
+    if (errFila) return { error: errFila.message }
+    if (!fila) return { error: "No existe el ruteo a corregir." }
+
+    const row = fila as {
+      fecha: string
+      estado: string
+      hora_inicio: string | null
+    }
+    if (row.estado !== "cerrado") {
+      return { error: "Solo se puede corregir la hora de un ruteo ya cerrado." }
+    }
+
+    const ts = timestampARG(hora, row.fecha)
+    const inicio = row.hora_inicio
+    if (inicio && new Date(ts) < new Date(inicio)) {
+      return { error: "El fin no puede quedar antes del inicio del ruteo." }
+    }
+
+    const { data, error } = await supabase
+      .from("ruteo_cierres")
+      .update({ hora_fin: ts })
+      .eq("id", id)
+      .eq("estado", "cerrado")
+      .select(SELECT_COLS)
+      .maybeSingle()
+
+    if (error) return { error: error.message }
+    if (!data) return { error: "No se pudo corregir la hora." }
     revalidatePath("/ruteo")
     return { data: data as RuteoCierre }
   } catch (err) {
