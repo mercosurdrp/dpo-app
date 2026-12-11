@@ -160,6 +160,67 @@ const CRITICIDAD_BADGE: Record<PoliticaItem["criticidad"]["nivel"], string> = {
 const fmtMoney = (v: number) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }).format(v)
 
+/** Palabras en vez de mayúsculas para la columna «Prioridad» de la vista simple. */
+const NIVEL_LABEL: Record<PoliticaItem["criticidad"]["nivel"], string> = {
+  ALTA: "Alta",
+  MEDIA: "Media",
+  BAJA: "Baja",
+}
+
+const ACCION_BADGE: Record<"critico" | "alerta" | "ok" | "neutro", string> = {
+  critico: "border-destructive/30 bg-destructive/10 text-destructive",
+  alerta: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  ok: "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  neutro: "border-border bg-muted text-muted-foreground",
+}
+
+/**
+ * «Qué hacer» con esta pieza, en una frase.
+ *
+ * La grilla completa tiene tres columnas que contestan preguntas distintas
+ * (Cobertura, Estado, Criticidad) y había que cruzarlas a mano para saber lo
+ * único que se decide todos los días: si hay que comprar algo. Acá eso ya viene
+ * resuelto — cuánto falta para llegar al objetivo o cuánto sobra del máximo— y
+ * el detalle de los números queda en el `title` y en la vista completa.
+ */
+function accionPieza(
+  r: Repuesto,
+  p: PoliticaItem | undefined
+): { texto: string; detalle: string; tono: keyof typeof ACCION_BADGE } {
+  if (!p) return { texto: "—", detalle: "Sin política calculada", tono: "neutro" }
+  const stock = Number(r.stock_actual) || 0
+  const min = r.stock_min != null ? Number(r.stock_min) : 0
+  if (p.estado === "fuera") {
+    const objetivo = r.stock_objetivo != null ? Number(r.stock_objetivo) : min
+    const faltan = Math.max(1, objetivo - stock)
+    return {
+      texto: `Comprar ${fmtNum(faltan)}`,
+      detalle: `Hay ${fmtNum(stock)} y el mínimo es ${fmtNum(min)}: comprar ${fmtNum(faltan)} para llegar a ${fmtNum(objetivo)}`,
+      tono: "critico",
+    }
+  }
+  if (p.estado === "sobre") {
+    const max = Number(r.stock_max ?? 0)
+    return {
+      texto: `Sobra ${fmtNum(Math.max(1, stock - max))}`,
+      detalle: `Hay ${fmtNum(stock)} y el máximo es ${fmtNum(max)}: no comprar`,
+      tono: "alerta",
+    }
+  }
+  if (p.estado === "sin_politica") {
+    return {
+      texto: "Cargar política",
+      detalle: "Le falta el mínimo, el objetivo o la clase ABC: hacé clic en la pieza",
+      tono: "alerta",
+    }
+  }
+  return {
+    texto: "OK",
+    detalle: `Hay ${fmtNum(stock)}, entre el mínimo ${fmtNum(min)} y el máximo ${fmtNum(Number(r.stock_max ?? 0))}`,
+    tono: "ok",
+  }
+}
+
 export function GestionMtto({
   dominios,
   repuestos,
@@ -200,6 +261,13 @@ export function GestionMtto({
   >(null)
   const [conteoVer, setConteoVer] = useState<ConteoResumen | null>(null)
   const [repuestoEdit, setRepuestoEdit] = useState<Repuesto | null>(null)
+  /**
+   * La grilla del pañol arranca en vista simple (5 columnas en castellano
+   * llano). La completa —mín/obj/máx, ABC, sugerido, valor, ubicación,
+   * proveedor— es la evidencia del R2.3.2 y sigue a un click, pero no es lo que
+   * se mira para decidir una compra.
+   */
+  const [vistaCompleta, setVistaCompleta] = useState(false)
   const consumoPorPieza = useMemo(
     () => new Map(consumos.map((c) => [c.repuestoId, c])),
     [consumos]
@@ -516,6 +584,27 @@ export function GestionMtto({
               </Button>
             </div>
           )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              {vistaCompleta ? (
+                <>
+                  Vista completa: mínimo, objetivo, máximo, clase ABC, lo que sugiere el consumo real,
+                  capital inmovilizado, ubicación y proveedor.
+                </>
+              ) : (
+                <>
+                  <strong className="text-foreground">Dura</strong>: lo que aguanta el stock al ritmo
+                  real de salida. <strong className="text-foreground">Qué hacer</strong>: cuánto falta
+                  para el mínimo o cuánto sobra del máximo.{" "}
+                  <strong className="text-foreground">Prioridad</strong>: cuánto duele que falte
+                  (clase ABC + si alguna vez paró una unidad + demora del proveedor).
+                </>
+              )}
+            </p>
+            <Button size="sm" variant="outline" onClick={() => setVistaCompleta((v) => !v)}>
+              {vistaCompleta ? "Vista simple" : "Ver todo"}
+            </Button>
+          </div>
           <Card>
             <CardContent className="overflow-x-auto pt-6">
               {repuestos.length === 0 ? (
@@ -526,20 +615,31 @@ export function GestionMtto({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Código</TableHead>
+                      {vistaCompleta && <TableHead>Código</TableHead>}
                       <TableHead>Repuesto</TableHead>
                       <TableHead className="text-right">Stock</TableHead>
-                      <TableHead className="text-right">Mín</TableHead>
-                      <TableHead className="text-right">Obj</TableHead>
-                      <TableHead className="text-right">Máx</TableHead>
-                      <TableHead>ABC</TableHead>
-                      <TableHead className="text-right">Cobertura</TableHead>
-                      <TableHead>Estado</TableHead>
-                      <TableHead>Criticidad</TableHead>
-                      <TableHead className="text-right">Valor</TableHead>
-                      <TableHead>Sugerido</TableHead>
-                      <TableHead>Ubicación</TableHead>
-                      <TableHead>Proveedor</TableHead>
+                      {vistaCompleta && (
+                        <>
+                          <TableHead className="text-right">Mín</TableHead>
+                          <TableHead className="text-right">Obj</TableHead>
+                          <TableHead className="text-right">Máx</TableHead>
+                          <TableHead>ABC</TableHead>
+                        </>
+                      )}
+                      <TableHead className="text-right">
+                        {vistaCompleta ? "Cobertura" : "Dura"}
+                      </TableHead>
+                      {!vistaCompleta && <TableHead>Qué hacer</TableHead>}
+                      {vistaCompleta && <TableHead>Estado</TableHead>}
+                      <TableHead>{vistaCompleta ? "Criticidad" : "Prioridad"}</TableHead>
+                      {vistaCompleta && (
+                        <>
+                          <TableHead className="text-right">Valor</TableHead>
+                          <TableHead>Sugerido</TableHead>
+                          <TableHead>Ubicación</TableHead>
+                          <TableHead>Proveedor</TableHead>
+                        </>
+                      )}
                       {puedeEditar && <TableHead className="w-44" />}
                     </TableRow>
                   </TableHeader>
@@ -547,9 +647,12 @@ export function GestionMtto({
                     {repuestos.map((r) => {
                       const bajo = r.stock_actual <= r.stock_min
                       const p = politica.items[r.id]
+                      const accion = accionPieza(r, p)
                       return (
                         <TableRow key={r.id}>
-                          <TableCell className="text-muted-foreground">{r.codigo || "—"}</TableCell>
+                          {vistaCompleta && (
+                            <TableCell className="text-muted-foreground">{r.codigo || "—"}</TableCell>
+                          )}
                           <TableCell className="font-medium">
                             <button
                               className="text-left hover:underline"
@@ -574,81 +677,130 @@ export function GestionMtto({
                             )}
                           >
                             {fmtNum(r.stock_actual)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums text-muted-foreground">
-                            {fmtNum(r.stock_min)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums text-muted-foreground">
-                            {r.stock_objetivo != null ? fmtNum(r.stock_objetivo) : "—"}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums text-muted-foreground">
-                            {fmtNum(r.stock_max)}
-                          </TableCell>
-                          <TableCell>
-                            {r.clase_abc ? (
-                              <Badge variant="outline" className={CLASE_ABC_BADGE[r.clase_abc]}>
-                                {r.clase_abc}
-                              </Badge>
-                            ) : (
-                              <span className="text-xs text-muted-foreground/60">sin clasificar</span>
+                            {/* En la vista simple el mínimo (o el máximo) viaja al
+                                lado del stock: sin la referencia, el número solo
+                                no dice si está bien o mal. */}
+                            {!vistaCompleta && p?.estado === "fuera" && (
+                              <span className="ml-1 text-xs font-normal text-muted-foreground">
+                                (mín {fmtNum(r.stock_min)})
+                              </span>
+                            )}
+                            {!vistaCompleta && p?.estado === "sobre" && (
+                              <span className="ml-1 text-xs font-normal text-muted-foreground">
+                                (máx {fmtNum(r.stock_max)})
+                              </span>
                             )}
                           </TableCell>
+                          {vistaCompleta && (
+                            <>
+                              <TableCell className="text-right tabular-nums text-muted-foreground">
+                                {fmtNum(r.stock_min)}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums text-muted-foreground">
+                                {r.stock_objetivo != null ? fmtNum(r.stock_objetivo) : "—"}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums text-muted-foreground">
+                                {fmtNum(r.stock_max)}
+                              </TableCell>
+                              <TableCell>
+                                {r.clase_abc ? (
+                                  <Badge variant="outline" className={CLASE_ABC_BADGE[r.clase_abc]}>
+                                    {r.clase_abc}
+                                  </Badge>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground/60">
+                                    sin clasificar
+                                  </span>
+                                )}
+                              </TableCell>
+                            </>
+                          )}
                           {/* Días que dura el stock al ritmo real de salida: es
                               lo que hace discutible el mínimo declarado. */}
                           <TableCell className="text-right tabular-nums text-muted-foreground">
                             {(() => {
                               const c = consumoPorPieza.get(r.id)
                               if (!c || c.coberturaDias == null)
-                                return <span className="text-muted-foreground/60">sin salidas</span>
-                              return `${c.coberturaDias} d`
+                                return (
+                                  <span
+                                    className="text-muted-foreground/60"
+                                    title="No tuvo salidas en la ventana: sin ritmo de consumo no se puede calcular cuánto dura"
+                                  >
+                                    {vistaCompleta ? "sin salidas" : "sin uso"}
+                                  </span>
+                                )
+                              return vistaCompleta ? `${c.coberturaDias} d` : `${c.coberturaDias} días`
                             })()}
                           </TableCell>
-                          {/* FUERA / SOBRE / OK: la lectura del R2.3.2 en una palabra. */}
-                          <TableCell>
-                            {p ? (
-                              <Badge variant="outline" className={cn("whitespace-nowrap", ESTADO_STOCK_BADGE[p.estado])}>
-                                {ESTADO_STOCK_LABEL[p.estado].split(" ")[0]}
+                          {/* Vista simple: la acción, ya resuelta. */}
+                          {!vistaCompleta && (
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={cn("whitespace-nowrap", ACCION_BADGE[accion.tono])}
+                                title={accion.detalle}
+                              >
+                                {accion.texto}
                               </Badge>
-                            ) : (
-                              "—"
-                            )}
-                          </TableCell>
+                            </TableCell>
+                          )}
+                          {/* FUERA / SOBRE / OK: la lectura del R2.3.2 en una palabra. */}
+                          {vistaCompleta && (
+                            <TableCell>
+                              {p ? (
+                                <Badge variant="outline" className={cn("whitespace-nowrap", ESTADO_STOCK_BADGE[p.estado])}>
+                                  {ESTADO_STOCK_LABEL[p.estado].split(" ")[0]}
+                                </Badge>
+                              ) : (
+                                "—"
+                              )}
+                            </TableCell>
+                          )}
                           {/* Matriz de la planilla oficial: tipo + bajo mínimo + parada + reposición. */}
                           <TableCell>
-                            {p ? (
+                            {p && (vistaCompleta || p.estado !== "sin_politica") ? (
                               <Badge
                                 variant="outline"
                                 className={CRITICIDAD_BADGE[p.criticidad.nivel]}
                                 title={`Tipo ${p.criticidad.tipo} + bajo mínimo ${p.criticidad.bajoMinimo} + parada ${p.criticidad.parada} + reposición ${p.criticidad.reposicion} = ${p.criticidad.total}`}
                               >
-                                {p.criticidad.nivel} {p.criticidad.total}
+                                {vistaCompleta
+                                  ? `${p.criticidad.nivel} ${p.criticidad.total}`
+                                  : NIVEL_LABEL[p.criticidad.nivel]}
                               </Badge>
                             ) : (
                               "—"
                             )}
                           </TableCell>
-                          <TableCell className="text-right tabular-nums text-muted-foreground">
-                            {p?.valor != null ? fmtMoney(p.valor) : "—"}
-                          </TableCell>
-                          {/* Lo que el consumo real sugiere, al lado de lo declarado. */}
-                          <TableCell className="text-xs text-muted-foreground">
-                            {p ? (
-                              p.difiere ? (
-                                <span title="mín / obj / máx / ABC sugeridos por el consumo de 90 días">
-                                  {p.minSugerido} / {p.objetivoSugerido} / {p.maxSugerido} · {p.claseSugerida}
-                                </span>
-                              ) : (
-                                <span className="text-emerald-600 dark:text-emerald-400">= declarado</span>
-                              )
-                            ) : (
-                              "—"
-                            )}
-                          </TableCell>
-                          <TableCell className="text-foreground">{r.ubicacion || "—"}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground">
-                            {r.proveedor_id ? (provNombre.get(r.proveedor_id) ?? "—") : "—"}
-                            {r.lead_time_dias != null && <div>{r.lead_time_dias} d</div>}
-                          </TableCell>
+                          {vistaCompleta && (
+                            <>
+                              <TableCell className="text-right tabular-nums text-muted-foreground">
+                                {p?.valor != null ? fmtMoney(p.valor) : "—"}
+                              </TableCell>
+                              {/* Lo que el consumo real sugiere, al lado de lo declarado. */}
+                              <TableCell className="text-xs text-muted-foreground">
+                                {p ? (
+                                  p.difiere ? (
+                                    <span title="mín / obj / máx / ABC sugeridos por el consumo de 90 días">
+                                      {p.minSugerido} / {p.objetivoSugerido} / {p.maxSugerido} ·{" "}
+                                      {p.claseSugerida}
+                                    </span>
+                                  ) : (
+                                    <span className="text-emerald-600 dark:text-emerald-400">
+                                      = declarado
+                                    </span>
+                                  )
+                                ) : (
+                                  "—"
+                                )}
+                              </TableCell>
+                              <TableCell className="text-foreground">{r.ubicacion || "—"}</TableCell>
+                              <TableCell className="text-xs text-muted-foreground">
+                                {r.proveedor_id ? (provNombre.get(r.proveedor_id) ?? "—") : "—"}
+                                {r.lead_time_dias != null && <div>{r.lead_time_dias} d</div>}
+                              </TableCell>
+                            </>
+                          )}
                           {puedeEditar && (
                             <TableCell>
                               <div className="flex items-center gap-1">
