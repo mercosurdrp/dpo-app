@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useMemo, useState, useTransition } from "react"
+import { Fragment, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -55,6 +55,7 @@ import {
   num,
   sumar,
   sumarMeses,
+  vacio12,
   type AreaPresupuesto,
 } from "@/lib/presupuesto/formulacion"
 import { InversionFormDialog } from "@/components/presupuesto/inversion-form-dialog"
@@ -63,13 +64,30 @@ import { getSignedUrl } from "@/actions/presupuesto"
 import { abrirArchivo as abrirArchivoEnVisor } from "@/lib/abrir-archivo"
 import type { InversionConDetalle } from "@/types/database"
 import { LineaDialog } from "./linea-dialog"
-import { fmt$, fmtM, fmtN, fmtPct } from "./formato"
+import { fmt$, fmtC, fmtM, fmtN, fmtPct } from "./formato"
 
 const RUBRO_VOLUMEN = "VOLUMEN"
+
+/** Columna fija a la izquierda en las tablas mes a mes (se ve al desplazar). */
+const COL_FIJA = "sticky left-0 z-10 bg-inherit"
 
 interface Props {
   data: FormulacionData
   anioSugerido: number
+}
+
+/** Monto de cada inversión en el mes de su fecha programada (si cae en el año). */
+function inversionesPorMes(invs: InversionConDetalle[], anio: number): { meses: number[]; sinFecha: number } {
+  const meses = vacio12()
+  let sinFecha = 0
+  for (const i of invs) {
+    if (i.estado === "cancelada") continue
+    const monto = i.monto_estimado ?? 0
+    const f = i.fecha_programada
+    if (f && Number(f.slice(0, 4)) === anio) meses[Number(f.slice(5, 7)) - 1] += monto
+    else sinFecha += monto
+  }
+  return { meses, sinFecha }
 }
 
 export function FormulacionClient({ data, anioSugerido }: Props) {
@@ -95,50 +113,52 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
     })
   }
 
-  // Totales por paquete, del año formulado y del presupuesto del año anterior.
-  const resumen = (() => {
-    return paquetes.map((pq) => {
-      const propias = lineas.filter((l) => l.paquete_id === pq.id)
-      const meses = sumarMeses(propias.map(importesLinea))
-      const rubros = new Set([
-        ...data.rubrosPorArea[pq.area],
-        ...propias.filter((l) => l.tipo === "gasto").map((l) => l.rubro),
-      ])
-      let pptoPrev = 0
-      let hayPrev = false
-      for (const r of rubros) {
-        const ref = referencia[normalizarRubro(r)]
-        if (ref?.ppto != null) {
-          pptoPrev += ref.ppto
-          hayPrev = true
-        }
+  // Por paquete: gasto mes a mes, presupuesto del año anterior mes a mes e inversiones.
+  const resumen = paquetes.map((pq) => {
+    const propias = lineas.filter((l) => l.paquete_id === pq.id)
+    const meses = sumarMeses(propias.map(importesLinea))
+    const rubros = new Set([
+      ...data.rubrosPorArea[pq.area],
+      ...propias.filter((l) => l.tipo === "gasto").map((l) => l.rubro),
+    ])
+    const prevMeses = vacio12()
+    let hayPrev = false
+    for (const r of rubros) {
+      const ref = referencia[normalizarRubro(r)]
+      if (ref?.pptoMeses) {
+        hayPrev = true
+        for (let i = 0; i < 12; i++) prevMeses[i] += num(ref.pptoMeses[i])
       }
-      return {
-        pq,
-        meses,
-        total: sumar(meses),
-        pptoPrev: hayPrev ? pptoPrev : null,
-        nLineas: propias.filter((l) => l.tipo === "gasto").length,
-        capex: sumar(
-          data.inversiones
-            .filter((i) => i.paquete_area === pq.area && i.estado !== "cancelada")
-            .map((i) => i.monto_estimado ?? 0),
-        ),
-      }
-    })
-  })()
+    }
+    const inv = inversionesPorMes(
+      data.inversiones.filter((i) => i.paquete_area === pq.area),
+      anio,
+    )
+    return {
+      pq,
+      meses,
+      total: sumar(meses),
+      prevMeses: hayPrev ? prevMeses : null,
+      pptoPrev: hayPrev ? sumar(prevMeses) : null,
+      nLineas: propias.filter((l) => l.tipo === "gasto").length,
+      capex: sumar(inv.meses) + inv.sinFecha,
+    }
+  })
 
-  const volumenMeses = useMemo(
-    () => sumarMeses(lineas.filter((l) => l.tipo === "volumen").map((l) => l.q)),
-    [lineas],
-  )
+  const volumenMeses = sumarMeses(lineas.filter((l) => l.tipo === "volumen").map((l) => l.q))
   const volumenTotal = sumar(volumenMeses)
-  const totalGeneral = sumar(resumen.map((r) => r.total))
-  const capexGeneral = sumar(resumen.map((r) => r.capex))
-  const sinPaquete = data.inversiones.filter((i) => !i.paquete_area && i.estado !== "cancelada")
-  const pptoPrevGeneral = resumen.some((r) => r.pptoPrev != null)
-    ? sumar(resumen.map((r) => r.pptoPrev ?? 0))
+  const totalMeses = sumarMeses(resumen.map((r) => r.meses))
+  const totalGeneral = sumar(totalMeses)
+  const prevGeneralMeses = resumen.some((r) => r.prevMeses)
+    ? sumarMeses(resumen.map((r) => r.prevMeses ?? vacio12()))
     : null
+  const pptoPrevGeneral = prevGeneralMeses ? sumar(prevGeneralMeses) : null
+  const invTodas = inversionesPorMes(
+    data.inversiones.filter((i) => i.paquete_area),
+    anio,
+  )
+  const capexGeneral = sumar(invTodas.meses) + invTodas.sinFecha
+  const sinPaquete = data.inversiones.filter((i) => !i.paquete_area && i.estado !== "cancelada")
 
   function cambiarAnio(v: string | null) {
     if (v) router.push(`/presupuesto/formulacion?anio=${v}`)
@@ -171,6 +191,8 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
   if (!anios.includes(anio)) anios.push(anio)
   anios.sort()
 
+  const aprobados = paquetes.filter((p) => p.estado === "aprobado").length
+
   return (
     <div className="space-y-6">
       {/* Encabezado */}
@@ -187,9 +209,8 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
             Formulación del presupuesto {anio}
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Cada dueño de paquete carga el P × Q de su área mes a mes, con el
-            driver y la justificación de cada línea, y lo envía a revisión. El
-            consolidado se arma solo.
+            Cada dueño carga su paquete mes a mes (P × Q de cada gasto y sus
+            inversiones) y lo envía a revisión. El consolidado se arma solo.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -238,99 +259,165 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
         </div>
       ) : (
         <>
-          {/* Resumen por paquete */}
-          <section className="overflow-x-auto rounded-xl border bg-white">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2 text-left font-medium">Paquete</th>
-                  <th className="px-3 py-2 text-left font-medium">Dueño</th>
-                  <th className="px-3 py-2 text-left font-medium">Estado</th>
-                  <th className="px-3 py-2 text-right font-medium">Líneas</th>
-                  <th className="px-3 py-2 text-right font-medium">Total {anio}</th>
-                  <th className="px-3 py-2 text-right font-medium">Ppto {anio - 1}</th>
-                  <th className="px-3 py-2 text-right font-medium">Var.</th>
-                  <th className="px-3 py-2 text-right font-medium">Inversiones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {resumen.map(({ pq, total, pptoPrev, nLineas, capex }) => (
-                  <tr
-                    key={pq.id}
-                    onClick={() => setAreaSel(pq.area)}
-                    className={`cursor-pointer border-t hover:bg-slate-50 ${pq.area === areaSel ? "bg-blue-50/60" : ""}`}
-                  >
-                    <td className="px-3 py-2 font-medium text-slate-900">
-                      {AREA_LABELS[pq.area]}
-                      {pq.responsable_id === perfilId && (
-                        <span className="ml-2 text-xs font-normal text-blue-700">(tuyo)</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">{pq.responsable_nombre ?? <span className="text-amber-700">Sin asignar</span>}</td>
-                    <td className="px-3 py-2">
-                      <EstadoBadge estado={pq.estado} />
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{nLineas}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{fmtM(total)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{fmtM(pptoPrev)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      <Variacion nuevo={total} previo={pptoPrev} />
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{capex ? fmtM(capex) : "—"}</td>
+          {/* Indicadores del año */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <Kpi titulo={`Gastos ${anio}`} valor={fmtM(totalGeneral)} detalle={
+              pptoPrevGeneral ? <>vs ppto {anio - 1} {fmtM(pptoPrevGeneral)} · <Variacion nuevo={totalGeneral} previo={pptoPrevGeneral} /></> : "sin referencia"
+            } />
+            <Kpi titulo={`Inversiones ${anio}`} valor={fmtM(capexGeneral)} detalle="CAPEX de los paquetes" />
+            <Kpi titulo="Volumen" valor={`${fmtN(Math.round(volumenTotal))} HL`} detalle="lo carga Ventas" />
+            <Kpi titulo="Costo por HL" valor={volumenTotal > 0 ? fmt$(totalGeneral / volumenTotal) : "—"} detalle="gastos ÷ HL" />
+            <Kpi titulo="Paquetes aprobados" valor={`${aprobados} de ${paquetes.length}`} detalle={`${paquetes.filter((p) => p.estado === "enviado").length} en revisión`} />
+          </div>
+
+          {/* Paquetes */}
+          <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-7">
+            {resumen.map(({ pq, total, nLineas }) => (
+              <button
+                key={pq.id}
+                type="button"
+                onClick={() => setAreaSel(pq.area)}
+                className={`rounded-xl border bg-white p-3 text-left transition hover:border-blue-300 hover:shadow-sm ${
+                  pq.area === areaSel ? "border-blue-500 ring-2 ring-blue-100" : ""
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-semibold text-slate-900">{AREA_LABELS[pq.area]}</span>
+                  {pq.responsable_id === perfilId && (
+                    <span className="text-[10px] font-medium text-blue-700">TUYO</span>
+                  )}
+                </div>
+                <p className="truncate text-xs text-muted-foreground">
+                  {pq.responsable_nombre ?? "Sin dueño"}
+                </p>
+                <p className="mt-1 text-sm font-medium tabular-nums">{fmtM(total)}</p>
+                <div className="mt-1 flex items-center justify-between gap-1">
+                  <EstadoBadge estado={pq.estado} />
+                  <span className="text-[10px] text-muted-foreground">{nLineas} líneas</span>
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {/* Resumen mes a mes */}
+          <section className="rounded-xl border bg-white">
+            <div className="border-b px-4 py-3">
+              <h2 className="font-semibold text-slate-900">Resumen mes a mes</h2>
+              <p className="text-xs text-muted-foreground">
+                Gasto de cada paquete por mes. Tocá un paquete para abrirlo. Pasá el mouse por una celda para ver el importe exacto.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs tabular-nums">
+                <thead className="bg-slate-50 text-muted-foreground">
+                  <tr>
+                    <th className={`${COL_FIJA} bg-slate-50 px-3 py-2 text-left font-medium`}>Paquete</th>
+                    {MESES_CORTOS.map((m) => (
+                      <th key={m} className="px-2 py-2 text-right font-medium">{m}</th>
+                    ))}
+                    <th className="px-3 py-2 text-right font-semibold text-slate-700">Total {anio}</th>
+                    <th className="px-3 py-2 text-right font-medium">Ppto {anio - 1}</th>
+                    <th className="px-3 py-2 text-right font-medium">Var.</th>
+                    <th className="px-3 py-2 text-right font-medium">Inversiones</th>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot className="border-t-2 bg-slate-50 font-semibold">
-                <tr>
-                  <td className="px-3 py-2" colSpan={4}>
-                    Total
-                    <span className="ml-3 text-xs font-normal text-muted-foreground">
-                      {resumen.filter((r) => r.pq.estado === "aprobado").length} de {resumen.length} paquetes aprobados
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">{fmtM(totalGeneral)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{fmtM(pptoPrevGeneral)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    <Variacion nuevo={totalGeneral} previo={pptoPrevGeneral} />
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">{fmtM(capexGeneral)}</td>
-                </tr>
-                <tr className="font-normal text-slate-700">
-                  <td className="px-3 py-1.5" colSpan={4}>
-                    Volumen presupuestado (Ventas)
-                  </td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{fmtN(volumenTotal)} HL</td>
-                  <td className="px-3 py-1.5 text-right text-xs text-muted-foreground" colSpan={3}>
-                    {volumenTotal > 0 ? `${fmt$(totalGeneral / volumenTotal)} por HL` : "sin volumen cargado"}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                </thead>
+                <tbody>
+                  {resumen.map(({ pq, meses, total, pptoPrev, prevMeses, capex }) => (
+                    <tr
+                      key={pq.id}
+                      onClick={() => setAreaSel(pq.area)}
+                      className={`cursor-pointer border-t hover:bg-slate-50 ${pq.area === areaSel ? "bg-blue-50" : "bg-white"}`}
+                    >
+                      <td className={`${COL_FIJA} whitespace-nowrap px-3 py-2`}>
+                        <span className="font-medium text-slate-900">{AREA_LABELS[pq.area]}</span>
+                      </td>
+                      {meses.map((v, i) => (
+                        <td
+                          key={i}
+                          className="px-2 py-2 text-right"
+                          title={`${MESES_CORTOS[i]}: ${fmt$(v)}${prevMeses ? ` · ppto ${anio - 1}: ${fmt$(prevMeses[i])}` : ""}`}
+                        >
+                          {fmtC(v)}
+                        </td>
+                      ))}
+                      <td className="px-3 py-2 text-right font-semibold text-slate-900">{fmtM(total)}</td>
+                      <td className="px-3 py-2 text-right text-muted-foreground">{fmtM(pptoPrev)}</td>
+                      <td className="px-3 py-2 text-right">
+                        <Variacion nuevo={total} previo={pptoPrev} />
+                      </td>
+                      <td className="px-3 py-2 text-right">{capex ? fmtM(capex) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t-2">
+                  <tr className="bg-slate-50 font-semibold text-slate-900">
+                    <td className={`${COL_FIJA} px-3 py-2`}>Total gastos</td>
+                    {totalMeses.map((v, i) => (
+                      <td key={i} className="px-2 py-2 text-right" title={fmt$(v)}>{fmtC(v)}</td>
+                    ))}
+                    <td className="px-3 py-2 text-right">{fmtM(totalGeneral)}</td>
+                    <td className="px-3 py-2 text-right font-normal text-muted-foreground">{fmtM(pptoPrevGeneral)}</td>
+                    <td className="px-3 py-2 text-right">
+                      <Variacion nuevo={totalGeneral} previo={pptoPrevGeneral} />
+                    </td>
+                    <td className="px-3 py-2 text-right">{fmtM(capexGeneral)}</td>
+                  </tr>
+                  {prevGeneralMeses && (
+                    <tr className="bg-white text-muted-foreground">
+                      <td className={`${COL_FIJA} px-3 py-1.5`}>Ppto {anio - 1}</td>
+                      {prevGeneralMeses.map((v, i) => (
+                        <td key={i} className="px-2 py-1.5 text-right" title={fmt$(v)}>{fmtC(v)}</td>
+                      ))}
+                      <td className="px-3 py-1.5 text-right">{fmtM(pptoPrevGeneral)}</td>
+                      <td colSpan={3} />
+                    </tr>
+                  )}
+                  <tr className="bg-white text-slate-700">
+                    <td className={`${COL_FIJA} px-3 py-1.5`}>Inversiones</td>
+                    {invTodas.meses.map((v, i) => (
+                      <td key={i} className="px-2 py-1.5 text-right" title={fmt$(v)}>{fmtC(v)}</td>
+                    ))}
+                    <td className="px-3 py-1.5 text-right">{fmtM(capexGeneral)}</td>
+                    <td colSpan={3} className="px-3 py-1.5 text-[10px] text-muted-foreground">
+                      {invTodas.sinFecha > 0 && `${fmtM(invTodas.sinFecha)} sin fecha programada`}
+                    </td>
+                  </tr>
+                  <tr className="bg-white text-slate-700">
+                    <td className={`${COL_FIJA} px-3 py-1.5`}>Volumen (HL)</td>
+                    {volumenMeses.map((v, i) => (
+                      <td key={i} className="px-2 py-1.5 text-right">{v ? fmtN(Math.round(v)) : "—"}</td>
+                    ))}
+                    <td className="px-3 py-1.5 text-right">{fmtN(Math.round(volumenTotal))}</td>
+                    <td colSpan={3} />
+                  </tr>
+                  <tr className="bg-white text-slate-700">
+                    <td className={`${COL_FIJA} px-3 py-1.5`}>Costo por HL</td>
+                    {totalMeses.map((v, i) => (
+                      <td key={i} className="px-2 py-1.5 text-right">
+                        {volumenMeses[i] && v ? fmtN(Math.round(v / volumenMeses[i])) : "—"}
+                      </td>
+                    ))}
+                    <td className="px-3 py-1.5 text-right">
+                      {volumenTotal && totalGeneral ? fmtN(Math.round(totalGeneral / volumenTotal)) : "—"}
+                    </td>
+                    <td colSpan={3} />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
             {sinPaquete.length > 0 && (
-              <p className="border-t px-3 py-2 text-xs text-amber-800">
+              <p className="border-t px-4 py-2 text-xs text-amber-800">
                 Hay {sinPaquete.length} {sinPaquete.length === 1 ? "inversión" : "inversiones"} {anio} sin
                 paquete ({fmtM(sumar(sinPaquete.map((i) => i.monto_estimado ?? 0)))}): asignales el paquete
                 desde la solapa Inversiones de Presupuesto.
               </p>
             )}
             {data.referenciaAviso && (
-              <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+              <p className="border-t px-4 py-2 text-xs text-muted-foreground">
                 Referencia {anio - 1}: {data.referenciaAviso}
               </p>
             )}
           </section>
-
-          <DriversCard
-            anio={anio}
-            volumen={lineas.filter((l) => l.tipo === "volumen")}
-          />
-
-          <InflacionCard
-            anio={anio}
-            pct={data.inflacionPct}
-            editable={esGestor}
-            onSaved={refrescar}
-          />
 
           {paquete && (
             <PaquetePanel
@@ -342,6 +429,20 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
               onSaved={refrescar}
             />
           )}
+
+          {/* Supuestos del año */}
+          <details className="group rounded-xl border bg-white" open>
+            <summary className="cursor-pointer list-none px-4 py-3 font-semibold text-slate-900">
+              <span className="inline-flex items-center gap-1">
+                <ChevronRight className="size-4 transition group-open:rotate-90" />
+                Supuestos del año: drivers operativos e inflación
+              </span>
+            </summary>
+            <div className="space-y-4 px-4 pb-4">
+              <DriversCard anio={anio} volumen={lineas.filter((l) => l.tipo === "volumen")} />
+              <InflacionCard anio={anio} pct={data.inflacionPct} editable={esGestor} onSaved={refrescar} />
+            </div>
+          </details>
         </>
       )}
     </div>
@@ -352,9 +453,19 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
 // Piezas
 // =============================================
 
+function Kpi({ titulo, valor, detalle }: { titulo: string; valor: string; detalle: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border bg-white p-3">
+      <p className="text-xs text-muted-foreground">{titulo}</p>
+      <p className="text-xl font-bold tabular-nums text-slate-900">{valor}</p>
+      <p className="text-[11px] text-muted-foreground">{detalle}</p>
+    </div>
+  )
+}
+
 function EstadoBadge({ estado }: { estado: PaqueteFormulacion["estado"] }) {
   return (
-    <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${ESTADO_BADGE[estado]}`}>
+    <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${ESTADO_BADGE[estado]}`}>
       {ESTADO_LABELS[estado]}
     </span>
   )
@@ -534,7 +645,7 @@ function PaquetePanel({
   const volumen = lineas.filter((l) => l.tipo === "volumen")
 
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set())
-  const [soloConCarga, setSoloConCarga] = useState(false)
+  const [verTodos, setVerTodos] = useState(false)
   const [buscar, setBuscar] = useState("")
   const [observacion, setObservacion] = useState("")
   const [verObservar, setVerObservar] = useState(false)
@@ -545,29 +656,33 @@ function PaquetePanel({
   } | null>(null)
 
   const rubrosSugeridos = data.rubrosPorArea[paquete.area]
-  const rubros = (() => {
-    const todos = [...new Set([...rubrosSugeridos, ...gastos.map((l) => l.rubro)])]
-    const q = normalizarRubro(buscar)
-    return todos
-      .map((rubro) => {
-        const delRubro = gastos.filter((l) => l.rubro === rubro)
-        const ref = referencia[normalizarRubro(rubro)]
-        return {
-          rubro,
-          lineas: delRubro,
-          total: sumar(sumarMeses(delRubro.map(importesLinea))),
-          ref,
-        }
-      })
-      .filter((r) => (!soloConCarga || r.lineas.length > 0) && (!q || r.rubro.includes(q)))
-      .sort((a, b) => {
-        // Primero lo cargado, después lo que tuvo presupuesto el año anterior.
-        if (!!a.lineas.length !== !!b.lineas.length) return a.lineas.length ? -1 : 1
-        return (b.ref?.ppto ?? 0) - (a.ref?.ppto ?? 0)
-      })
-  })()
+  const todos = [...new Set([...rubrosSugeridos, ...gastos.map((l) => l.rubro)])].map((rubro) => {
+    const delRubro = gastos.filter((l) => l.rubro === rubro)
+    const meses = sumarMeses(delRubro.map(importesLinea))
+    return {
+      rubro,
+      lineas: delRubro,
+      meses,
+      total: sumar(meses),
+      ref: referencia[normalizarRubro(rubro)],
+    }
+  })
+  // Por defecto: lo cargado y lo que tuvo presupuesto el año anterior. El resto
+  // del catálogo (rubros que nunca se usaron) queda detrás de «ver todos».
+  const relevantes = (r: (typeof todos)[number]) => r.lineas.length > 0 || (r.ref?.ppto ?? 0) !== 0
+  const ocultos = todos.filter((r) => !relevantes(r)).length
+  const q = normalizarRubro(buscar)
+  const rubros = todos
+    .filter((r) => (verTodos || q || relevantes(r)) && (!q || r.rubro.includes(q)))
+    .sort((a, b) => {
+      if (!!a.lineas.length !== !!b.lineas.length) return a.lineas.length ? -1 : 1
+      return Math.abs(b.ref?.ppto ?? 0) - Math.abs(a.ref?.ppto ?? 0)
+    })
 
   const totalMeses = sumarMeses(gastos.map(importesLinea))
+  const prevMeses = sumarMeses(todos.map((r) => r.ref?.pptoMeses ?? vacio12()))
+  const totalPrev = sumar(prevMeses)
+  const cargados = todos.filter((r) => r.lineas.length > 0).length
 
   function toggle(rubro: string) {
     setAbiertos((prev) => {
@@ -583,15 +698,15 @@ function PaquetePanel({
   }
 
   return (
-    <section className="space-y-4 rounded-xl border bg-white p-4">
+    <section className="space-y-5 rounded-xl border-2 border-blue-100 bg-white p-4">
       {/* Cabecera del paquete */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+          <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900">
             Paquete {AREA_LABELS[paquete.area]} <EstadoBadge estado={paquete.estado} />
           </h2>
           <p className="text-xs text-muted-foreground">
-            Equivale a la hoja {AREA_HOJAS_EXCEL[paquete.area]} del Excel {anio - 1}.
+            Reemplaza la hoja {AREA_HOJAS_EXCEL[paquete.area]} del Excel {anio - 1}.
             {paquete.enviado_at &&
               ` Enviado el ${new Date(paquete.enviado_at).toLocaleDateString("es-AR")}.`}
             {paquete.revisado_at &&
@@ -688,9 +803,21 @@ function PaquetePanel({
       )}
 
       {!dueno && !esGestor && (
-        <p className="text-sm text-muted-foreground">
+        <p className="rounded-lg bg-slate-50 p-2 text-sm text-muted-foreground">
           Estás viendo un paquete que no es tuyo: sólo lo puede cargar su dueño.
         </p>
+      )}
+
+      {!bloqueado && gastos.length === 0 && (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+          <p className="font-medium">Cómo se carga</p>
+          <ol className="ml-4 mt-1 list-decimal space-y-0.5 text-xs">
+            <li>Abajo están los rubros de tu área con lo presupuestado en {anio - 1} mes a mes.</li>
+            <li>Con el <b>+</b> de cada rubro agregás una línea: qué es, el driver (viajes, HL, dotación…), y P y Q de cada mes.</li>
+            <li>Un rubro puede tener varias líneas (ej. un seguro por camión). El total del rubro es la suma.</li>
+            <li>Cuando termines, «Enviar a revisión».</li>
+          </ol>
+        </div>
       )}
 
       {/* Volumen (sólo Ventas) */}
@@ -705,7 +832,7 @@ function PaquetePanel({
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Es el driver del resto de los paquetes y la base del $/HL. Apertura sugerida: {CATEGORIAS_VOLUMEN.join(", ")}.
+            Es el driver del resto de los paquetes y la base del costo por HL. Apertura sugerida: {CATEGORIAS_VOLUMEN.join(", ")}.
           </p>
           <TablaMeses
             filas={volumen.map((l) => ({ linea: l, valores: l.q, etiqueta: l.detalle ?? "—" }))}
@@ -717,23 +844,30 @@ function PaquetePanel({
         </div>
       )}
 
-      {/* Rubros */}
+      {/* Gastos mes a mes */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold text-slate-900">
-            Gastos {anio}: {fmt$(sumar(totalMeses))}
-          </h3>
+          <div>
+            <h3 className="font-semibold text-slate-900">
+              Gastos {anio} mes a mes: {fmt$(sumar(totalMeses))}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {cargados} rubros cargados. Abrí un rubro para ver sus líneas; tocá una línea para editarla.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <Input
-              className="h-8 w-56"
+              className="h-8 w-52"
               placeholder="Buscar rubro"
               value={buscar}
               onChange={(e) => setBuscar(e.target.value)}
             />
-            <label className="flex items-center gap-1 text-xs">
-              <input type="checkbox" checked={soloConCarga} onChange={(e) => setSoloConCarga(e.target.checked)} />
-              Sólo con carga
-            </label>
+            {ocultos > 0 && (
+              <label className="flex items-center gap-1 text-xs">
+                <input type="checkbox" checked={verTodos} onChange={(e) => setVerTodos(e.target.checked)} />
+                Ver también {ocultos} rubros sin uso
+              </label>
+            )}
             {!bloqueado && (
               <Button size="sm" variant="outline" onClick={() => setDialogo({ tipo: "gasto", rubro: null, linea: null })}>
                 <Plus className="mr-1 size-4" /> Línea en otro rubro
@@ -743,58 +877,80 @@ function PaquetePanel({
         </div>
 
         <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs text-muted-foreground">
+          <table className="w-full text-xs tabular-nums">
+            <thead className="bg-slate-50 text-muted-foreground">
               <tr>
-                <th className="px-3 py-2 text-left font-medium">Rubro</th>
+                <th className={`${COL_FIJA} min-w-64 bg-slate-50 px-3 py-2 text-left font-medium`}>Rubro</th>
+                {MESES_CORTOS.map((m) => (
+                  <th key={m} className="px-2 py-2 text-right font-medium">{m}</th>
+                ))}
+                <th className="px-3 py-2 text-right font-semibold text-slate-700">Total {anio}</th>
                 <th className="px-3 py-2 text-right font-medium">Ppto {anio - 1}</th>
-                <th className="px-3 py-2 text-right font-medium">Real {anio - 1}</th>
-                <th className="px-3 py-2 text-right font-medium">Total {anio}</th>
-                <th className="px-3 py-2 text-right font-medium">Var. vs ppto</th>
+                <th className="px-3 py-2 text-right font-medium">Var.</th>
                 <th className="w-10" />
               </tr>
             </thead>
             <tbody>
+              <tr className="border-b-2 bg-blue-50 font-semibold text-slate-900">
+                <td className={`${COL_FIJA} px-3 py-2`}>Total del paquete</td>
+                {totalMeses.map((v, i) => (
+                  <td key={i} className="px-2 py-2 text-right" title={`${fmt$(v)} · ppto ${anio - 1}: ${fmt$(prevMeses[i])}`}>{fmtC(v)}</td>
+                ))}
+                <td className="px-3 py-2 text-right">{fmtM(sumar(totalMeses))}</td>
+                <td className="px-3 py-2 text-right font-normal text-muted-foreground">{fmtM(totalPrev || null)}</td>
+                <td className="px-3 py-2 text-right"><Variacion nuevo={sumar(totalMeses)} previo={totalPrev || null} /></td>
+                <td />
+              </tr>
               {rubros.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
+                  <td colSpan={17} className="px-3 py-6 text-center text-muted-foreground">
                     Ningún rubro coincide.
                   </td>
                 </tr>
               )}
-              {rubros.map(({ rubro, lineas: ls, total, ref }) => {
+              {rubros.map(({ rubro, lineas: ls, meses, total, ref }) => {
                 const abierto = abiertos.has(rubro)
                 return (
                   <Fragment key={rubro}>
-                    <tr className="cursor-pointer border-t hover:bg-slate-50" onClick={() => toggle(rubro)}>
-                      <td className="px-3 py-2">
+                    <tr
+                      className={`cursor-pointer border-t hover:bg-slate-50 ${abierto ? "bg-slate-50" : "bg-white"}`}
+                      onClick={() => toggle(rubro)}
+                    >
+                      <td className={`${COL_FIJA} px-3 py-2`}>
                         <span className="inline-flex items-center gap-1">
-                          {abierto ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                          <span className={ls.length ? "font-medium text-slate-900" : "text-slate-600"}>{rubro}</span>
+                          {abierto ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
+                          <span className={ls.length ? "font-medium text-slate-900" : "text-slate-500"}>{rubro}</span>
                           {ls.length > 0 && (
-                            <span className="text-xs text-muted-foreground">· {ls.length} {ls.length === 1 ? "línea" : "líneas"}</span>
+                            <span className="ml-1 rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-600">{ls.length}</span>
                           )}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{fmt$(ref?.ppto)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
-                        {ref?.real != null ? (
-                          <span title={`${ref.mesesReal} meses cerrados`}>
-                            {fmt$(ref.real)} <span className="text-[10px]">({ref.mesesReal}m)</span>
-                          </span>
-                        ) : "—"}
+                      {meses.map((v, i) => (
+                        <td
+                          key={i}
+                          className={`px-2 py-2 text-right ${ls.length ? "" : "text-slate-300"}`}
+                          title={`${MESES_CORTOS[i]} ${anio}: ${fmt$(v)} · ppto ${anio - 1}: ${fmt$(ref?.pptoMeses?.[i] ?? 0)}`}
+                        >
+                          {ls.length ? fmtC(v) : fmtC(ref?.pptoMeses?.[i] ?? 0)}
+                        </td>
+                      ))}
+                      <td className="px-3 py-2 text-right font-semibold">{ls.length ? fmtM(total) : "—"}</td>
+                      <td
+                        className="px-3 py-2 text-right text-muted-foreground"
+                        title={ref?.real != null ? `Real ${anio - 1} (${ref.mesesReal} meses cerrados): ${fmt$(ref.real)}` : undefined}
+                      >
+                        {fmtM(ref?.ppto ?? null)}
                       </td>
-                      <td className="px-3 py-2 text-right font-medium tabular-nums">{ls.length ? fmt$(total) : "—"}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">
+                      <td className="px-3 py-2 text-right">
                         <Variacion nuevo={total} previo={ref?.ppto ?? null} />
                       </td>
-                      <td className="px-2 py-2 text-right">
+                      <td className="px-2 py-1 text-right">
                         {!bloqueado && (
                           <Button
                             size="icon"
                             variant="ghost"
                             className="size-7"
-                            title="Agregar línea"
+                            title="Agregar línea a este rubro"
                             onClick={(e) => {
                               e.stopPropagation()
                               setDialogo({ tipo: "gasto", rubro, linea: null })
@@ -806,22 +962,66 @@ function PaquetePanel({
                       </td>
                     </tr>
                     {abierto && (
-                      <tr className="bg-slate-50/60">
-                        <td colSpan={6} className="px-3 pb-3 pt-1">
-                          {ls.length === 0 ? (
-                            <p className="py-2 text-xs text-muted-foreground">
-                              Sin líneas. {!bloqueado && "Con el + se abre una línea de detalle (P y Q por mes)."}
-                            </p>
-                          ) : (
-                            <LineasRubro
-                              lineas={ls}
-                              bloqueado={bloqueado}
-                              onEditar={(l) => setDialogo({ tipo: "gasto", rubro, linea: l })}
-                              onBorrar={(l) => confirm("¿Borrar esta línea?") && ejecutar(() => eliminarLinea(l.id))}
-                            />
-                          )}
-                        </td>
-                      </tr>
+                      <>
+                        {ls.map((l) => {
+                          const imp = importesLinea(l)
+                          return (
+                            <tr
+                              key={l.id}
+                              className={`border-t border-dashed bg-slate-50/60 ${bloqueado ? "" : "cursor-pointer hover:bg-blue-50/60"}`}
+                              onClick={() => !bloqueado && setDialogo({ tipo: "gasto", rubro, linea: l })}
+                              title={l.justificacion ?? undefined}
+                            >
+                              <td className={`${COL_FIJA} py-1.5 pl-8 pr-3`}>
+                                <span className="text-slate-800">{l.detalle || "Sin detalle"}</span>
+                                <span className="block text-[10px] text-muted-foreground">
+                                  {l.driver ? `Driver: ${l.driver}` : "Sin driver"} · {l.updated_by_nombre ?? "—"}
+                                </span>
+                              </td>
+                              {imp.map((v, i) => (
+                                <td
+                                  key={i}
+                                  className="px-2 py-1.5 text-right text-slate-700"
+                                  title={`P ${fmtN(l.p[i])} × Q ${fmtN(l.q[i])} = ${fmt$(v)}`}
+                                >
+                                  {fmtC(v)}
+                                </td>
+                              ))}
+                              <td className="px-3 py-1.5 text-right text-slate-700">{fmtM(sumar(imp))}</td>
+                              <td colSpan={2} />
+                              <td className="px-2 py-1 text-right">
+                                {!bloqueado && (
+                                  <span className="inline-flex">
+                                    <Button size="icon" variant="ghost" className="size-6" title="Editar" onClick={(e) => { e.stopPropagation(); setDialogo({ tipo: "gasto", rubro, linea: l }) }}>
+                                      <Pencil className="size-3" />
+                                    </Button>
+                                    <Button size="icon" variant="ghost" className="size-6 text-red-600" title="Borrar" onClick={(e) => { e.stopPropagation(); if (confirm("¿Borrar esta línea?")) ejecutar(() => eliminarLinea(l.id)) }}>
+                                      <Trash2 className="size-3" />
+                                    </Button>
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                        <tr className="border-t border-dashed bg-slate-50/60 italic text-muted-foreground">
+                          <td className={`${COL_FIJA} py-1.5 pl-8 pr-3`}>Ppto {anio - 1}</td>
+                          {(ref?.pptoMeses ?? vacio12()).map((v, i) => (
+                            <td key={i} className="px-2 py-1.5 text-right" title={fmt$(v)}>{fmtC(v)}</td>
+                          ))}
+                          <td className="px-3 py-1.5 text-right">{fmtM(ref?.ppto ?? null)}</td>
+                          <td colSpan={3} className="px-3 py-1.5 text-[10px]">
+                            {ref?.real != null && `Real ${anio - 1}: ${fmtM(ref.real)} en ${ref.mesesReal} meses`}
+                          </td>
+                        </tr>
+                        {ls.length === 0 && !bloqueado && (
+                          <tr className="bg-slate-50/60">
+                            <td colSpan={17} className="py-2 pl-8 text-xs text-muted-foreground">
+                              Sin líneas todavía: con el + de la derecha agregás la primera.
+                            </td>
+                          </tr>
+                        )}
+                      </>
                     )}
                   </Fragment>
                 )
@@ -829,6 +1029,9 @@ function PaquetePanel({
             </tbody>
           </table>
         </div>
+        <p className="text-[11px] text-muted-foreground">
+          En los rubros sin carga, los números grises son el presupuesto {anio - 1} de cada mes, como referencia.
+        </p>
       </div>
 
       <InversionesPaquete
@@ -855,81 +1058,6 @@ function PaquetePanel({
         />
       )}
     </section>
-  )
-}
-
-/** Líneas de un rubro: P, Q y P × Q de los 12 meses. */
-function LineasRubro({
-  lineas,
-  bloqueado,
-  onEditar,
-  onBorrar,
-}: {
-  lineas: LineaFormulacion[]
-  bloqueado: boolean
-  onEditar: (l: LineaFormulacion) => void
-  onBorrar: (l: LineaFormulacion) => void
-}) {
-  return (
-    <div className="space-y-3">
-      {lineas.map((l) => {
-        const imp = importesLinea(l)
-        return (
-          <div key={l.id} className="rounded-lg border bg-white p-2">
-            <div className="mb-1 flex flex-wrap items-start justify-between gap-2">
-              <div className="text-xs">
-                <span className="font-medium text-slate-900">{l.detalle || "Sin detalle"}</span>
-                {l.driver && <span className="ml-2 text-muted-foreground">Driver: {l.driver}</span>}
-                {l.justificacion && <p className="mt-0.5 text-muted-foreground">{l.justificacion}</p>}
-                <p className="mt-0.5 text-[10px] text-muted-foreground">
-                  {l.updated_by_nombre ?? "—"} · {new Date(l.updated_at).toLocaleDateString("es-AR")}
-                </p>
-              </div>
-              {!bloqueado && (
-                <div className="flex gap-1">
-                  <Button size="icon" variant="ghost" className="size-7" title="Editar" onClick={() => onEditar(l)}>
-                    <Pencil className="size-3.5" />
-                  </Button>
-                  <Button size="icon" variant="ghost" className="size-7 text-red-600" title="Borrar" onClick={() => onBorrar(l)}>
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
-              )}
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-[11px] tabular-nums">
-                <thead>
-                  <tr className="text-muted-foreground">
-                    <th className="w-10 text-left font-medium" />
-                    {MESES_CORTOS.map((m) => (
-                      <th key={m} className="px-1 text-right font-medium">{m}</th>
-                    ))}
-                    <th className="px-1 text-right font-medium">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="font-medium">P</td>
-                    {l.p.map((v, i) => <td key={i} className="px-1 text-right">{v ? fmtN(v) : "—"}</td>)}
-                    <td />
-                  </tr>
-                  <tr>
-                    <td className="font-medium">Q</td>
-                    {l.q.map((v, i) => <td key={i} className="px-1 text-right">{v ? fmtN(v) : "—"}</td>)}
-                    <td className="px-1 text-right">{fmtN(sumar(l.q))}</td>
-                  </tr>
-                  <tr className="font-medium text-slate-900">
-                    <td>P×Q</td>
-                    {imp.map((v, i) => <td key={i} className="px-1 text-right">{v ? fmtN(Math.round(v)) : "—"}</td>)}
-                    <td className="px-1 text-right">{fmt$(sumar(imp))}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )
-      })}
-    </div>
   )
 }
 

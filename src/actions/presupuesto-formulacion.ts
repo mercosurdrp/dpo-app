@@ -87,6 +87,8 @@ export interface LineaFormulacion {
 /** Referencia del año anterior por rubro (clave normalizada). */
 export interface ReferenciaRubro {
   ppto: number | null
+  /** Presupuesto del año anterior mes a mes (índice 0 = enero). */
+  pptoMeses: number[] | null
   real: number | null
   /** Meses cerrados que suma `real`. */
   mesesReal: number
@@ -277,12 +279,12 @@ export async function getFormulacion(anio: number): Promise<Result<FormulacionDa
     const avisos: string[] = []
     if ("data" in pptoRes) {
       for (const [k, v] of Object.entries(pptoRes.data)) {
-        referencia[k] = { ppto: v.total, real: null, mesesReal: 0 }
+        referencia[k] = { ppto: v.total, pptoMeses: v.meses, real: null, mesesReal: 0 }
       }
     } else avisos.push(pptoRes.error)
     if ("data" in ejecRes) {
       for (const [k, v] of Object.entries(ejecRes.data)) {
-        const ref = referencia[k] ?? { ppto: null, real: null, mesesReal: 0 }
+        const ref = referencia[k] ?? { ppto: null, pptoMeses: null, real: null, mesesReal: 0 }
         ref.real = v.porMes.reduce((s, m) => s + m.real, 0)
         ref.mesesReal = v.porMes.length
         referencia[k] = ref
