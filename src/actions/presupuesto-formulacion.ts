@@ -41,6 +41,12 @@ const GESTORES = [
   "b6105e20-f0eb-49a4-b03c-4fe1c896e9fe", // Estefania Martinez
 ]
 
+/**
+ * Inflación con la que arranca cada año al abrir la formulación: 2 % mensual
+ * (Sebastián, 15/12/2026). Los gestores la pueden cambiar desde la pantalla.
+ */
+const INFLACION_INICIAL_PCT = Array.from({ length: 12 }, () => 2)
+
 type Result<T> = { data: T } | { error: string }
 
 // =============================================
@@ -320,7 +326,10 @@ export async function abrirFormulacion(anio: number): Promise<Result<true>> {
 
     await supabase
       .from("presupuesto_form_parametros")
-      .upsert({ anio, updated_by: perfil.id }, { onConflict: "anio", ignoreDuplicates: true })
+      .upsert(
+        { anio, inflacion_pct: INFLACION_INICIAL_PCT, updated_by: perfil.id },
+        { onConflict: "anio", ignoreDuplicates: true },
+      )
 
     await notificar(
       supabase,
