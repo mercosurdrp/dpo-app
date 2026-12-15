@@ -6,7 +6,8 @@
 -- dentro de la app, lo envía a revisión y el consolidado se ve en vivo.
 --
 -- Paquetes = las 6 áreas de la RACI del SOP «Formulación del Presupuesto MRP»
--- (Rev 10): Administración, Ventas, RRHH, Depósito, Flota y Entrega.
+-- (Rev 10): Administración, Ventas, RRHH, Depósito, Flota y Entrega, más
+-- Acarreo como paquete aparte de Depósito (lo carga el JDL).
 --
 --   presupuesto_form_paquetes   1 fila por (año, área): dueño y estado
 --   presupuesto_form_lineas     líneas de detalle de cada rubro, P y Q × 12
@@ -22,7 +23,7 @@ CREATE TABLE IF NOT EXISTS presupuesto_form_paquetes (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   anio            int  NOT NULL,
   area            text NOT NULL CHECK (area IN
-                    ('administracion','ventas','rrhh','deposito','flota','entrega')),
+                    ('administracion','ventas','rrhh','deposito','flota','entrega','acarreo')),
   responsable_id  uuid REFERENCES profiles(id) ON DELETE SET NULL,
   estado          text NOT NULL DEFAULT 'borrador'
                     CHECK (estado IN ('borrador','enviado','observado','aprobado')),

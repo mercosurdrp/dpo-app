@@ -2,8 +2,11 @@
  * Formulación del presupuesto por paquete.
  *
  * Paquetes = las 6 áreas de la RACI del SOP «Formulación del Presupuesto MRP»
- * (Rev 10). Cada dueño carga P × Q mes a mes de los rubros de su área, con el
- * mismo esquema que las hojas «<ÁREA> PXQ mrp» del Excel de presupuesto: un
+ * (Rev 10) más Acarreo, que es un paquete aparte de Depósito y lo carga el JDL
+ * (decisión de Sebastián, 15/12/2026).
+ *
+ * Cada dueño carga P × Q mes a mes de los rubros de su área, con el mismo
+ * esquema que las hojas «<ÁREA> PXQ mrp» del Excel de presupuesto: un
  * rubro (cuenta del EERR) se abre en líneas de detalle, cada una con su P y su
  * Q por mes.
  *
@@ -17,6 +20,7 @@ export const AREAS = [
   "deposito",
   "flota",
   "entrega",
+  "acarreo",
 ] as const
 
 export type AreaPresupuesto = (typeof AREAS)[number]
@@ -28,6 +32,7 @@ export const AREA_LABELS: Record<AreaPresupuesto, string> = {
   deposito: "Depósito",
   flota: "Flota",
   entrega: "Entrega",
+  acarreo: "Acarreo",
 }
 
 /** Hojas del Excel 2026 que cubre cada paquete (para orientar al dueño). */
@@ -35,9 +40,10 @@ export const AREA_HOJAS_EXCEL: Record<AreaPresupuesto, string> = {
   administracion: "ADMINISTRACION PXQ",
   ventas: "VENTAS PXQ mrp + volumen del CUADRO DE RESULTADOS",
   rrhh: "GENTE PXQ",
-  deposito: "ALMACEN, INFRAESTRUCTURA y ACARREO PXQ mrp",
+  deposito: "ALMACEN e INFRAESTRUCTURA PXQ mrp",
   flota: "FLOTA PXQ mrp",
   entrega: "ENTREGA PXQ mrp",
+  acarreo: "ACARREO PXQ mrp",
 }
 
 /**
@@ -52,6 +58,7 @@ export const RESPONSABLE_DEFAULT: Record<AreaPresupuesto, string | null> = {
   deposito: "abde2766-605c-41de-a734-71f9e27cea69", // Esteban Altube
   flota: "e579be0a-64ef-4572-8a55-c0fbfe03e57f", // Fausto Azzaretti
   entrega: "e579be0a-64ef-4572-8a55-c0fbfe03e57f", // Fausto Azzaretti
+  acarreo: "41d38555-7a9b-454d-ae47-9afa3a7e5aa7", // Sebastian Roselli
 }
 
 /** Categoría del catálogo de rubros del EERR → paquete. */
@@ -60,7 +67,7 @@ export const CATEGORIA_A_AREA: Record<string, AreaPresupuesto> = {
   GENTE: "rrhh",
   ALMACEN: "deposito",
   INSTALACIONES: "deposito",
-  ACARREO: "deposito",
+  ACARREO: "acarreo",
   FLOTA: "flota",
   ENTREGA: "entrega",
 }

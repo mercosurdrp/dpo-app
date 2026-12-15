@@ -208,8 +208,8 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
             La formulación {anio} todavía no está abierta.
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Al abrirla se crean los 6 paquetes del SOP (Administración, Ventas,
-            RRHH, Depósito, Flota y Entrega) y se avisa a cada dueño.
+            Al abrirla se crean los 7 paquetes (Administración, Ventas, RRHH,
+            Depósito, Flota, Entrega y Acarreo) y se avisa a cada dueño.
           </p>
           {esGestor && (
             <Button

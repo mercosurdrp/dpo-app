@@ -301,7 +301,7 @@ export async function getFormulacion(anio: number): Promise<Result<FormulacionDa
 // Alta del año y dueños
 // =============================================
 
-/** Crea los 6 paquetes del año con su dueño por defecto. */
+/** Crea los 7 paquetes del año con su dueño por defecto. */
 export async function abrirFormulacion(anio: number): Promise<Result<true>> {
   try {
     const perfil = await requireAuth()
