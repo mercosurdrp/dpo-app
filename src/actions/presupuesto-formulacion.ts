@@ -16,6 +16,7 @@ import {
   MESES_CORTOS,
   RESPONSABLE_DEFAULT,
   RUBROS_VENTAS,
+  driversOperativos,
   importesLinea,
   indiceInflacion,
   normalizarRubro,
@@ -626,6 +627,18 @@ export async function exportarFormulacion(
       sumar(volumen) ? Math.round(sumar(total) / sumar(volumen)) : null,
     ])
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumen), "RESUMEN")
+
+    // Drivers operativos: bultos, pickeo, pallets, retiros y viajes desde el volumen
+    const drivers: (string | number | null)[][] = [
+      [`DRIVERS OPERATIVOS ${anio} (desde el volumen de Ventas, factores reales 2026)`],
+      [],
+      ["Driver", "Unidad", ...MESES_CORTOS, "Total", "Cálculo"],
+    ]
+    for (const d of driversOperativos(lineas.filter((l) => l.tipo === "volumen"))) {
+      const m = d.meses.map((v) => Math.round(v))
+      drivers.push([d.label, d.unidad, ...m, sumar(m), d.nota])
+    }
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(drivers), "DRIVERS")
 
     // Una hoja por paquete, en formato P / Q / P×Q por línea
     for (const pq of paquetes) {

@@ -47,6 +47,8 @@ import {
   ESTADO_BADGE,
   ESTADO_LABELS,
   MESES_CORTOS,
+  FACTORES_OPERATIVOS,
+  driversOperativos,
   importesLinea,
   indiceInflacion,
   normalizarRubro,
@@ -296,6 +298,11 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
             )}
           </section>
 
+          <DriversCard
+            anio={anio}
+            volumen={lineas.filter((l) => l.tipo === "volumen")}
+          />
+
           <InflacionCard
             anio={anio}
             pct={data.inflacionPct}
@@ -335,6 +342,65 @@ function Variacion({ nuevo, previo }: { nuevo: number; previo: number | null }) 
   if (previo == null || previo === 0 || nuevo === 0) return <span className="text-muted-foreground">—</span>
   const v = ((nuevo - previo) / Math.abs(previo)) * 100
   return <span className={v > 0 ? "text-red-700" : "text-emerald-700"}>{fmtPct(v)}</span>
+}
+
+function DriversCard({
+  anio,
+  volumen,
+}: {
+  anio: number
+  volumen: LineaFormulacion[]
+}) {
+  const filas = driversOperativos(volumen)
+  const f = FACTORES_OPERATIVOS
+  return (
+    <section className="rounded-xl border bg-white p-4">
+      <h2 className="font-semibold text-slate-900">Drivers operativos {anio}</h2>
+      <p className="mb-2 text-xs text-muted-foreground">
+        Salen del volumen que carga Ventas, con factores reales de 2026
+        (aproximados). Sirven de Q para Depósito, Acarreo y Entrega.
+      </p>
+      {volumen.length === 0 ? (
+        <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+          Ventas todavía no cargó el volumen.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs tabular-nums">
+            <thead className="text-muted-foreground">
+              <tr>
+                <th className="py-1 text-left font-medium">Driver</th>
+                {MESES_CORTOS.map((m) => (
+                  <th key={m} className="px-1 text-right font-medium">{m}</th>
+                ))}
+                <th className="px-2 text-right font-medium">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((d) => (
+                <tr key={d.clave} className="border-t" title={d.nota}>
+                  <td className="py-1 pr-2">
+                    <span className="font-medium text-slate-900">{d.label}</span>
+                    <span className="block text-[10px] text-muted-foreground">{d.nota}</span>
+                  </td>
+                  {d.meses.map((v, i) => (
+                    <td key={i} className="px-1 text-right">{fmtN(Math.round(v))}</td>
+                  ))}
+                  <td className="px-2 text-right font-semibold">{fmtN(Math.round(sumar(d.meses)))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-2 text-[11px] text-muted-foreground">
+        Factores 2026: {f.bultosPorHlPreventa} bultos/HL preventa (Chess + Gestión, ene–oct) ·{" "}
+        {f.bultosPorHlEspecial} bultos/HL especial · {f.hlPorPallet} HL por pallet y{" "}
+        {f.palletsPorRetiro} pallets por camión (Recepción de acarreo, jun–oct) ·{" "}
+        {f.bultosPorViaje} bultos por viaje de reparto (Chess).
+      </p>
+    </section>
+  )
 }
 
 function InflacionCard({
