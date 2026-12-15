@@ -86,7 +86,14 @@ export const RUBROS_VENTAS = [
   "DEUDORES INCOBRABLES",
   "REGALOS EMPRESARIALES",
   "EVENTOS CMQ",
+  "POP PESADOS - MÓDULOS",
+  "POP LIVIANO- VASOS- FRAPERAS",
 ]
+
+/** Rubros de la hoja 2026 que no están en el catálogo pero el paquete los usa. */
+export const RUBROS_EXTRA: Partial<Record<AreaPresupuesto, string[]>> = {
+  deposito: ["DIFERENCIA INVENTARIO AUDITORIA"],
+}
 
 /** Apertura del volumen que presupuesta Ventas (HL), como en el Cuadro de Resultados. */
 export const CATEGORIAS_VOLUMEN = [

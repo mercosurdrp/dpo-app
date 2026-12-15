@@ -16,6 +16,7 @@ import {
   MESES_CORTOS,
   RESPONSABLE_DEFAULT,
   RUBROS_VENTAS,
+  RUBROS_EXTRA,
   driversOperativos,
   importesLinea,
   indiceInflacion,
@@ -273,6 +274,11 @@ export async function getFormulacion(anio: number): Promise<Result<FormulacionDa
       if (area) rubrosPorArea[area].push(normalizarRubro(r.rubro))
     }
     rubrosPorArea.ventas.push(...RUBROS_VENTAS)
+    for (const [a, extra] of Object.entries(RUBROS_EXTRA)) {
+      for (const r of extra ?? []) {
+        if (!rubrosPorArea[a as AreaPresupuesto].includes(r)) rubrosPorArea[a as AreaPresupuesto].push(r)
+      }
+    }
 
     // Referencia del año anterior: presupuesto anual y real de los meses cerrados.
     const referencia: Record<string, ReferenciaRubro> = {}
