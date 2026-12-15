@@ -57,6 +57,11 @@ import {
   sumarMeses,
   type AreaPresupuesto,
 } from "@/lib/presupuesto/formulacion"
+import { InversionFormDialog } from "@/components/presupuesto/inversion-form-dialog"
+import { eliminarInversion } from "@/actions/presupuesto-inversiones"
+import { getSignedUrl } from "@/actions/presupuesto"
+import { abrirArchivo as abrirArchivoEnVisor } from "@/lib/abrir-archivo"
+import type { InversionConDetalle } from "@/types/database"
 import { LineaDialog } from "./linea-dialog"
 import { fmt$, fmtM, fmtN, fmtPct } from "./formato"
 
@@ -91,7 +96,7 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
   }
 
   // Totales por paquete, del año formulado y del presupuesto del año anterior.
-  const resumen = useMemo(() => {
+  const resumen = (() => {
     return paquetes.map((pq) => {
       const propias = lineas.filter((l) => l.paquete_id === pq.id)
       const meses = sumarMeses(propias.map(importesLinea))
@@ -114,9 +119,14 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
         total: sumar(meses),
         pptoPrev: hayPrev ? pptoPrev : null,
         nLineas: propias.filter((l) => l.tipo === "gasto").length,
+        capex: sumar(
+          data.inversiones
+            .filter((i) => i.paquete_area === pq.area && i.estado !== "cancelada")
+            .map((i) => i.monto_estimado ?? 0),
+        ),
       }
     })
-  }, [paquetes, lineas, referencia, data.rubrosPorArea])
+  })()
 
   const volumenMeses = useMemo(
     () => sumarMeses(lineas.filter((l) => l.tipo === "volumen").map((l) => l.q)),
@@ -124,6 +134,8 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
   )
   const volumenTotal = sumar(volumenMeses)
   const totalGeneral = sumar(resumen.map((r) => r.total))
+  const capexGeneral = sumar(resumen.map((r) => r.capex))
+  const sinPaquete = data.inversiones.filter((i) => !i.paquete_area && i.estado !== "cancelada")
   const pptoPrevGeneral = resumen.some((r) => r.pptoPrev != null)
     ? sumar(resumen.map((r) => r.pptoPrev ?? 0))
     : null
@@ -238,10 +250,11 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
                   <th className="px-3 py-2 text-right font-medium">Total {anio}</th>
                   <th className="px-3 py-2 text-right font-medium">Ppto {anio - 1}</th>
                   <th className="px-3 py-2 text-right font-medium">Var.</th>
+                  <th className="px-3 py-2 text-right font-medium">Inversiones</th>
                 </tr>
               </thead>
               <tbody>
-                {resumen.map(({ pq, total, pptoPrev, nLineas }) => (
+                {resumen.map(({ pq, total, pptoPrev, nLineas, capex }) => (
                   <tr
                     key={pq.id}
                     onClick={() => setAreaSel(pq.area)}
@@ -263,6 +276,7 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
                     <td className="px-3 py-2 text-right tabular-nums">
                       <Variacion nuevo={total} previo={pptoPrev} />
                     </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{capex ? fmtM(capex) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -279,18 +293,26 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
                   <td className="px-3 py-2 text-right tabular-nums">
                     <Variacion nuevo={totalGeneral} previo={pptoPrevGeneral} />
                   </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmtM(capexGeneral)}</td>
                 </tr>
                 <tr className="font-normal text-slate-700">
                   <td className="px-3 py-1.5" colSpan={4}>
                     Volumen presupuestado (Ventas)
                   </td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{fmtN(volumenTotal)} HL</td>
-                  <td className="px-3 py-1.5 text-right text-xs text-muted-foreground" colSpan={2}>
+                  <td className="px-3 py-1.5 text-right text-xs text-muted-foreground" colSpan={3}>
                     {volumenTotal > 0 ? `${fmt$(totalGeneral / volumenTotal)} por HL` : "sin volumen cargado"}
                   </td>
                 </tr>
               </tfoot>
             </table>
+            {sinPaquete.length > 0 && (
+              <p className="border-t px-3 py-2 text-xs text-amber-800">
+                Hay {sinPaquete.length} {sinPaquete.length === 1 ? "inversión" : "inversiones"} {anio} sin
+                paquete ({fmtM(sumar(sinPaquete.map((i) => i.monto_estimado ?? 0)))}): asignales el paquete
+                desde la solapa Inversiones de Presupuesto.
+              </p>
+            )}
             {data.referenciaAviso && (
               <p className="border-t px-3 py-2 text-xs text-muted-foreground">
                 Referencia {anio - 1}: {data.referenciaAviso}
@@ -586,7 +608,12 @@ function PaquetePanel({
                   }
                 >
                   <SelectTrigger className="h-8">
-                    <SelectValue placeholder="Elegir dueño" />
+                    {/* Sin children muestra el id crudo. */}
+                    <SelectValue>
+                      {(v: string | null) =>
+                        data.usuarios.find((u) => u.id === v)?.nombre ?? "Elegir dueño"
+                      }
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {data.usuarios.map((u) => (
@@ -804,6 +831,16 @@ function PaquetePanel({
         </div>
       </div>
 
+      <InversionesPaquete
+        anio={anio}
+        area={paquete.area}
+        inversiones={data.inversiones.filter((i) => i.paquete_area === paquete.area)}
+        responsables={data.usuarios}
+        bloqueado={bloqueado}
+        onSaved={onSaved}
+        ejecutar={ejecutar}
+      />
+
       {dialogo && (
         <LineaDialog
           open={!!dialogo}
@@ -955,6 +992,155 @@ function TablaMeses({
           </tr>
         </tfoot>
       </table>
+    </div>
+  )
+}
+
+/** Inversiones (CAPEX) del paquete: las mismas filas del módulo Inversiones. */
+function InversionesPaquete({
+  anio,
+  area,
+  inversiones,
+  responsables,
+  bloqueado,
+  onSaved,
+  ejecutar,
+}: {
+  anio: number
+  area: AreaPresupuesto
+  inversiones: InversionConDetalle[]
+  responsables: { id: string; nombre: string }[]
+  bloqueado: boolean
+  onSaved: () => void
+  ejecutar: (fn: () => Promise<{ error: string } | { data: unknown }>) => void
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const [editando, setEditando] = useState<InversionConDetalle | null>(null)
+  const vigentes = inversiones.filter((i) => i.estado !== "cancelada")
+  const total = sumar(vigentes.map((i) => i.monto_estimado ?? 0))
+
+  async function abrirArchivo(url: string | null) {
+    if (!url) return
+    const r = await getSignedUrl(url)
+    if ("error" in r) {
+      alert(`Error abriendo archivo: ${r.error}`)
+      return
+    }
+    abrirArchivoEnVisor(r.data.url)
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold text-slate-900">
+          Inversiones {anio}: {fmt$(total)}
+        </h3>
+        {!bloqueado && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setEditando(null)
+              setAbierto(true)
+            }}
+          >
+            <Plus className="mr-1 size-4" /> Agregar inversión
+          </Button>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Se guardan en el módulo Inversiones de Presupuesto (CAPEX, Gantt y
+        seguimiento): lo que se carga acá aparece allá y al revés.
+      </p>
+      {inversiones.length === 0 ? (
+        <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+          Sin inversiones cargadas para este paquete.
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-xs text-muted-foreground">
+              <tr>
+                <th className="px-3 py-2 text-left font-medium">Inversión</th>
+                <th className="px-3 py-2 text-left font-medium">Horizonte</th>
+                <th className="px-3 py-2 text-right font-medium">Cant.</th>
+                <th className="px-3 py-2 text-right font-medium">Monto estimado</th>
+                <th className="px-3 py-2 text-left font-medium">Fecha prog.</th>
+                <th className="px-3 py-2 text-left font-medium">Estado</th>
+                <th className="w-16" />
+              </tr>
+            </thead>
+            <tbody>
+              {inversiones.map((i) => (
+                <tr
+                  key={i.id}
+                  className={`border-t ${i.estado === "cancelada" ? "text-muted-foreground line-through" : ""}`}
+                >
+                  <td className="px-3 py-2">
+                    <span className="font-medium text-slate-900">{i.titulo}</span>
+                    {i.beneficio_esperado && (
+                      <span className="block text-xs text-muted-foreground">{i.beneficio_esperado}</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-xs">
+                    {i.horizonte_anios === 1 ? "Del año" : `${i.horizonte_anios} años`}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{i.cantidad ?? "—"}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmt$(i.monto_estimado)}</td>
+                  <td className="px-3 py-2 text-xs">
+                    {i.fecha_programada
+                      ? new Date(`${i.fecha_programada}T12:00:00`).toLocaleDateString("es-AR")
+                      : "—"}
+                  </td>
+                  <td className="px-3 py-2 text-xs capitalize">{i.estado.replace("_", " ")}</td>
+                  <td className="px-2 py-2 text-right">
+                    {!bloqueado && (
+                      <span className="inline-flex">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="size-7"
+                          title="Editar"
+                          onClick={() => {
+                            setEditando(i)
+                            setAbierto(true)
+                          }}
+                        >
+                          <Pencil className="size-3.5" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="size-7 text-red-600"
+                          title="Borrar"
+                          onClick={() =>
+                            confirm(`¿Eliminar la inversión "${i.titulo}"? También sale del módulo Inversiones.`) &&
+                            ejecutar(() => eliminarInversion(i.id))
+                          }
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {abierto && (
+        <InversionFormDialog
+          open={abierto}
+          onOpenChange={setAbierto}
+          anio={anio}
+          inversion={editando}
+          responsables={responsables.map((r) => ({ ...r, email: "" }))}
+          onSaved={onSaved}
+          onAbrirArchivo={abrirArchivo}
+          paqueteArea={area}
+        />
+      )}
     </div>
   )
 }

@@ -3714,6 +3714,8 @@ export interface Inversion {
   id: string
   anio: number
   horizonte_anios: HorizonteInversion
+  /** Paquete de la formulación del presupuesto que la cargó (null = sin paquete). */
+  paquete_area: string | null
   titulo: string
   categoria: CategoriaInversion
   cantidad: number | null

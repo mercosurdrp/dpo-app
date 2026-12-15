@@ -110,6 +110,7 @@ export async function listInversiones(
         id: r.id,
         anio: r.anio,
         horizonte_anios: parseHorizonte(String(r.horizonte_anios ?? 1)),
+        paquete_area: r.paquete_area ?? null,
         titulo: r.titulo,
         categoria: r.categoria as CategoriaInversion,
         cantidad: r.cantidad !== null ? Number(r.cantidad) : null,
@@ -167,7 +168,14 @@ function camposDesdeForm(formData: FormData): Record<string, any> {
     ? (estadoRaw as EstadoInversion)
     : "programada"
 
+  // El paquete sólo se toca si el formulario lo manda: un form que no lo conoce
+  // no lo borra.
+  const paquete = formData.has("paquete_area")
+    ? { paquete_area: parseText(formData.get("paquete_area")) }
+    : {}
+
   return {
+    ...paquete,
     titulo: String(formData.get("titulo") ?? "").trim(),
     horizonte_anios: parseHorizonte(formData.get("horizonte_anios")),
     categoria,

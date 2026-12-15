@@ -35,6 +35,7 @@ import {
   ESTADO_INVERSION_OPCIONES,
   HORIZONTE_OPCIONES,
 } from "./inversiones-constantes"
+import { AREAS, AREA_LABELS } from "@/lib/presupuesto/formulacion"
 
 interface ResponsableOpt {
   id: string
@@ -50,6 +51,8 @@ interface Props {
   responsables: ResponsableOpt[]
   onSaved: () => void
   onAbrirArchivo: (url: string | null) => void
+  /** Paquete fijo (se abrió desde la formulación del presupuesto). */
+  paqueteArea?: string | null
 }
 
 export function InversionFormDialog({
@@ -60,6 +63,7 @@ export function InversionFormDialog({
   responsables,
   onSaved,
   onAbrirArchivo,
+  paqueteArea,
 }: Props) {
   const editing = !!inversion
   const [pending, startTransition] = useTransition()
@@ -77,6 +81,9 @@ export function InversionFormDialog({
   const [responsableId, setResponsableId] = useState<string>(
     inversion?.responsable_id ?? "",
   )
+  const [paquete, setPaquete] = useState<string>(
+    inversion?.paquete_area ?? paqueteArea ?? "",
+  )
 
   useEffect(() => {
     if (open) {
@@ -84,9 +91,10 @@ export function InversionFormDialog({
       setEstado(inversion?.estado ?? "programada")
       setHorizonte(inversion?.horizonte_anios ?? 1)
       setResponsableId(inversion?.responsable_id ?? "")
+      setPaquete(inversion?.paquete_area ?? paqueteArea ?? "")
       setError(null)
     }
-  }, [open, inversion])
+  }, [open, inversion, paqueteArea])
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -97,6 +105,7 @@ export function InversionFormDialog({
     formData.set("categoria", categoria)
     formData.set("estado", estado)
     formData.set("horizonte_anios", String(horizonte))
+    formData.set("paquete_area", paquete)
     if (responsableId) formData.set("responsable_id", responsableId)
     else formData.delete("responsable_id")
 
@@ -132,6 +141,39 @@ export function InversionFormDialog({
               placeholder="Ej. Compra de 2 autoelevadores"
               required
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Paquete del presupuesto</Label>
+            {paqueteArea ? (
+              <p className="text-sm font-medium">
+                {AREA_LABELS[paqueteArea as keyof typeof AREA_LABELS] ?? paqueteArea}
+              </p>
+            ) : (
+              <Select
+                value={paquete || "sin"}
+                onValueChange={(v: string | null) => setPaquete(!v || v === "sin" ? "" : v)}
+              >
+                <SelectTrigger>
+                  {/* Sin children muestra el valor crudo ("deposito"). */}
+                  <SelectValue>
+                    {(v: string | null) =>
+                      !v || v === "sin"
+                        ? "Sin paquete"
+                        : (AREA_LABELS[v as keyof typeof AREA_LABELS] ?? v)
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="sin">Sin paquete</SelectItem>
+                  {AREAS.map((a) => (
+                    <SelectItem key={a} value={a}>
+                      {AREA_LABELS[a]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-3">

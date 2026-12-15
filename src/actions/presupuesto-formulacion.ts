@@ -27,7 +27,8 @@ import {
   type AreaPresupuesto,
   type EstadoPaquete,
 } from "@/lib/presupuesto/formulacion"
-import type { Profile } from "@/types/database"
+import { listInversiones } from "@/actions/presupuesto-inversiones"
+import type { InversionConDetalle, Profile } from "@/types/database"
 
 const PATH = "/presupuesto/formulacion"
 /**
@@ -103,6 +104,8 @@ export interface FormulacionData {
   perfilId: string
   esGestor: boolean
   usuarios: { id: string; nombre: string }[]
+  /** Inversiones del año (módulo Inversiones): las del paquete y las sin paquete. */
+  inversiones: InversionConDetalle[]
 }
 
 // =============================================
@@ -191,7 +194,7 @@ export async function getFormulacion(anio: number): Promise<Result<FormulacionDa
     const perfil = await requireAuth()
     const supabase = await createClient()
 
-    const [paqRes, parRes, catRes, usrRes, pptoRes, ejecRes] = await Promise.all([
+    const [paqRes, parRes, catRes, usrRes, pptoRes, ejecRes, invRes] = await Promise.all([
       supabase
         .from("presupuesto_form_paquetes")
         .select(
@@ -211,6 +214,7 @@ export async function getFormulacion(anio: number): Promise<Result<FormulacionDa
       supabase.from("profiles").select("id, nombre").eq("active", true).order("nombre"),
       getPresupuestoAnualPorRubro(anio - 1),
       getEjecucionPorRubro(anio - 1),
+      listInversiones(anio),
     ])
     if (paqRes.error) return { error: paqRes.error.message }
 
@@ -297,6 +301,7 @@ export async function getFormulacion(anio: number): Promise<Result<FormulacionDa
         perfilId: perfil.id,
         esGestor: esGestor(perfil),
         usuarios: (usrRes.data ?? []) as { id: string; nombre: string }[],
+        inversiones: "data" in invRes ? invRes.data : [],
       },
     }
   } catch (err) {
@@ -639,6 +644,28 @@ export async function exportarFormulacion(
       drivers.push([d.label, d.unidad, ...m, sumar(m), d.nota])
     }
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(drivers), "DRIVERS")
+
+    // Inversiones (CAPEX) del año, por paquete: las mismas del módulo Inversiones
+    const inv: (string | number | null)[][] = [
+      [`INVERSIONES ${anio} POR PAQUETE`],
+      [],
+      ["Paquete", "Inversión", "Categoría", "Horizonte (años)", "Cantidad", "Monto estimado", "Fecha programada", "Estado", "Beneficio esperado"],
+    ]
+    for (const i of res.data.inversiones) {
+      if (i.estado === "cancelada") continue
+      inv.push([
+        i.paquete_area ? AREA_LABELS[i.paquete_area as AreaPresupuesto] : "Sin paquete",
+        i.titulo,
+        i.categoria,
+        i.horizonte_anios,
+        i.cantidad,
+        i.monto_estimado,
+        i.fecha_programada,
+        i.estado,
+        i.beneficio_esperado,
+      ])
+    }
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(inv), "INVERSIONES")
 
     // Una hoja por paquete, en formato P / Q / P×Q por línea
     for (const pq of paquetes) {

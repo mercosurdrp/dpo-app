@@ -43,6 +43,7 @@ import {
   HORIZONTE_OPCIONES,
 } from "./inversiones-constantes"
 import { InversionFormDialog } from "./inversion-form-dialog"
+import { AREA_LABELS } from "@/lib/presupuesto/formulacion"
 import { InversionesGantt } from "./inversiones-gantt"
 import { InversionesCapex } from "./inversiones-capex"
 import { desvioTiempo } from "@/lib/inversiones-seguimiento"
@@ -528,6 +529,11 @@ export function InversionesSection({
                         ×{inv.cantidad}
                       </span>
                     ) : null}
+                    {inv.paquete_area && (
+                      <span className="ml-2 rounded-full border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-normal text-blue-700">
+                        Paquete {AREA_LABELS[inv.paquete_area as keyof typeof AREA_LABELS] ?? inv.paquete_area}
+                      </span>
+                    )}
                     {inv.beneficio_esperado && (
                       <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
                         {inv.beneficio_esperado}
