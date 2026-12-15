@@ -8,6 +8,7 @@ import {
 } from "@/lib/abrir-archivo"
 import { useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { useRefrescarConScroll } from "@/lib/use-refrescar-con-scroll"
 import {
   Wallet,
@@ -23,6 +24,7 @@ import {
   Info,
   Layers,
   Sparkles,
+  ClipboardList,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -439,6 +441,15 @@ export function PresupuestoClient({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!mostrarIniciativas ? null : (
+            <Link
+              href="/presupuesto/formulacion"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border bg-white px-3 text-sm font-medium hover:bg-slate-50"
+            >
+              <ClipboardList className="size-4" />
+              Formulación por paquete
+            </Link>
+          )}
           <div className="w-36">
             <Select value={String(anioActivo)} onValueChange={cambiarAnio}>
               <SelectTrigger>
