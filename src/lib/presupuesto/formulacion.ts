@@ -193,22 +193,21 @@ export function indexarPrecio(base: number, pct: number[]): number[] {
  * Factores reales 2026 (calculados el 15/12/2026). Son aproximados: sirven
  * para dimensionar, no para facturar.
  *
- * - Bultos/HL preventa 10,46: ventas_diarias ene–oct 2026, Chess (10,85) +
- *   Gestión preventa (8,70) = 807.447 bultos ÷ 77.183 HL.
- * - Bultos/HL especial 8,70: el de Gestión (los especiales salen por Gestión).
+ * - Bultos/HL 10,46: ventas_diarias ene–oct 2026 (807.447 bultos ÷ 77.183 HL).
+ *   Un solo factor para todo el volumen: no se separa Chess de Gestión ni
+ *   preventa de especial (Sebastián, 15/12/2026: «siempre hablamos de volumen»).
  * - HL/pallet 8,12: HL vendidos jun–oct 2026 (49.600, archivo de volumen) ÷
  *   pallets recibidos en Recepción de acarreo (6.105). Recepción se registra
  *   desde junio 2026. Da ≈ 81 bultos por pallet.
  * - Pallets/retiro 25,1: los mismos 6.105 pallets en 243 camiones.
- * - Bultos/viaje de reparto 305: Chess ene–oct 2026 (687.061 bultos en 2.249
- *   viajes). Se aplica a toda la preventa.
+ *
+ * Los viajes de reparto NO se calculan acá: los carga Fausto (Flota/Entrega)
+ * cuando analice su paquete.
  */
 export const FACTORES_OPERATIVOS = {
-  bultosPorHlPreventa: 10.46,
-  bultosPorHlEspecial: 8.7,
+  bultosPorHl: 10.46,
   hlPorPallet: 8.12,
   palletsPorRetiro: 25.1,
-  bultosPorViaje: 305,
 }
 
 export interface DriverOperativo {
@@ -231,15 +230,14 @@ export function driversOperativos(
   const hlEsp = sumarMeses(volumen.filter((l) => esVolumenEspecial(l.detalle)).map((l) => l.q))
   const hlPrev = sumarMeses(volumen.filter((l) => !esVolumenEspecial(l.detalle)).map((l) => l.q))
   const hl = hlPrev.map((v, i) => v + hlEsp[i])
-  const bPrev = hlPrev.map((v) => v * f.bultosPorHlPreventa)
-  const bEsp = hlEsp.map((v) => v * f.bultosPorHlEspecial)
+  const bultos = hl.map((v) => v * f.bultosPorHl)
+  const pickeo = hlPrev.map((v) => v * f.bultosPorHl)
   const pallets = hl.map((v) => v / f.hlPorPallet)
   return [
     { clave: "hl", label: "HL totales", unidad: "HL", meses: hl, nota: "Volumen de Ventas" },
-    { clave: "bultos", label: "Bultos totales", unidad: "bultos", meses: bPrev.map((v, i) => v + bEsp[i]), nota: `Preventa × ${f.bultosPorHlPreventa} + especial × ${f.bultosPorHlEspecial} bultos/HL` },
-    { clave: "pickeo", label: "Bultos a pickear", unidad: "bultos", meses: bPrev, nota: "Sólo preventa: la venta especial no se cuenta como pickeo" },
-    { clave: "pallets", label: "Pallets a recibir", unidad: "pallets", meses: pallets, nota: `HL ÷ ${f.hlPorPallet} HL por pallet` },
+    { clave: "bultos", label: "Bultos totales", unidad: "bultos", meses: bultos, nota: `HL × ${f.bultosPorHl} bultos por HL` },
+    { clave: "pickeo", label: "Bultos a pickear", unidad: "bultos", meses: pickeo, nota: "Sólo preventa: la venta especial sale en pallets completos" },
+    { clave: "pallets", label: "Pallets a recibir", unidad: "pallets", meses: pallets, nota: `HL ÷ ${f.hlPorPallet} HL por pallet (incluye la venta especial)` },
     { clave: "retiros", label: "Retiros de acarreo", unidad: "camiones", meses: pallets.map((v) => v / f.palletsPorRetiro), nota: `Pallets ÷ ${f.palletsPorRetiro} por camión` },
-    { clave: "viajes", label: "Viajes de reparto", unidad: "viajes", meses: bPrev.map((v) => v / f.bultosPorViaje), nota: `Bultos de preventa ÷ ${f.bultosPorViaje} por viaje` },
   ]
 }

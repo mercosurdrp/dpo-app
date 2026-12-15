@@ -358,7 +358,7 @@ function DriversCard({
       <h2 className="font-semibold text-slate-900">Drivers operativos {anio}</h2>
       <p className="mb-2 text-xs text-muted-foreground">
         Salen del volumen que carga Ventas, con factores reales de 2026
-        (aproximados). Sirven de Q para Depósito, Acarreo y Entrega.
+        (aproximados). Sirven de Q para Depósito y Acarreo.
       </p>
       {volumen.length === 0 ? (
         <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
@@ -394,10 +394,9 @@ function DriversCard({
         </div>
       )}
       <p className="mt-2 text-[11px] text-muted-foreground">
-        Factores 2026: {f.bultosPorHlPreventa} bultos/HL preventa (Chess + Gestión, ene–oct) ·{" "}
-        {f.bultosPorHlEspecial} bultos/HL especial · {f.hlPorPallet} HL por pallet y{" "}
-        {f.palletsPorRetiro} pallets por camión (Recepción de acarreo, jun–oct) ·{" "}
-        {f.bultosPorViaje} bultos por viaje de reparto (Chess).
+        Factores 2026: {f.bultosPorHl} bultos por HL (ene–oct) · {f.hlPorPallet} HL por pallet y{" "}
+        {f.palletsPorRetiro} pallets por camión (Recepción de acarreo, jun–oct). Los viajes de
+        reparto los carga Flota/Entrega en su paquete.
       </p>
     </section>
   )
