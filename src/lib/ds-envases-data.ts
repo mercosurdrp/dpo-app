@@ -1,14 +1,14 @@
 /**
- * DS de vacíos de Quilmes (Power BI), exportado a Excel el 17/11/2026
- * (Downloads/data (2).xlsx). Foto fija: se regenera a mano con un export nuevo.
+ * DS de vacíos de Quilmes (Power BI), exportado a Excel el 17/12/2026
+ * (Downloads/data (3).xlsx). Foto fija: se regenera a mano con un export nuevo.
  *
  * Criterio de signos del DS: Ingreso = vacíos que DEVOLVEMOS a Quilmes,
  * Retiro = vacíos que RETIRAMOS. Acá los dos van en positivo; neto = ingreso - retiro.
  * Filtros del reporte: categoría RGB, grupo comercial Mercosur Región Pampeana SRL,
  * canal Distribuidores, status Activo; excluye jul-sep 2023 y el centro SDMC.
  */
-export const DS_ENVASES_CORTE = "2026-11-14"
-export const DS_ENVASES_EXPORT = "2026-11-17"
+export const DS_ENVASES_CORTE = "2026-12-12"
+export const DS_ENVASES_EXPORT = "2026-12-17"
 export const DS_ENVASES_DESDE = "2023-10-02"
 
 export interface DsEnvasesMes { mes: string; ingreso: number; retiro: number; movimientos: number; hlIngreso: number; hlRetiro: number }
@@ -314,11 +314,19 @@ export const DS_ENVASES_MESES: DsEnvasesMes[] = [
  },
  {
   "mes": "2026-11",
-  "ingreso": 17350,
-  "retiro": 17350,
-  "movimientos": 32,
-  "hlIngreso": 2082,
-  "hlRetiro": 2082
+  "ingreso": 35000,
+  "retiro": 36000,
+  "movimientos": 69,
+  "hlIngreso": 4200,
+  "hlRetiro": 4320
+ },
+ {
+  "mes": "2026-12",
+  "ingreso": 16400,
+  "retiro": 16400,
+  "movimientos": 34,
+  "hlIngreso": 1968,
+  "hlRetiro": 1968
  }
 ]
 
@@ -329,27 +337,27 @@ export const DS_ENVASES_CALIBRES: DsEnvasesCalibre[] = [
    31144,
    89860
   ],
-  "ingreso": 1274900,
-  "retiro": 1280400,
-  "movimientos": 2179
+  "ingreso": 1307400,
+  "retiro": 1313700,
+  "movimientos": 2235
  },
  {
   "calibre": "Botella SA",
   "codigos": [
    40516
   ],
-  "ingreso": 53900,
-  "retiro": 53000,
-  "movimientos": 383
+  "ingreso": 55300,
+  "retiro": 54600,
+  "movimientos": 396
  },
  {
   "calibre": "ENVASE BOT 1/1 FLINT 1000CC",
   "codigos": [
    106765
   ],
-  "ingreso": 9600,
-  "retiro": 5300,
-  "movimientos": 106
+  "ingreso": 9750,
+  "retiro": 5450,
+  "movimientos": 108
  },
  {
   "calibre": "Botella 970",
@@ -365,15 +373,15 @@ export const DS_ENVASES_CALIBRES: DsEnvasesCalibre[] = [
 export const DS_ENVASES_CENTROS: DsEnvasesCentro[] = [
  {
   "centro": "ZTE",
-  "ingreso": 1241650,
-  "retiro": 1240400,
-  "movimientos": 2512
+  "ingreso": 1273100,
+  "retiro": 1271850,
+  "movimientos": 2576
  },
  {
   "centro": "QUI",
-  "ingreso": 95800,
-  "retiro": 97100,
-  "movimientos": 155
+  "ingreso": 98400,
+  "retiro": 100700,
+  "movimientos": 162
  },
  {
   "centro": "MZA",
