@@ -528,8 +528,10 @@ function DriversCard({
       )}
       <p className="mt-2 text-[11px] text-muted-foreground">
         Factores 2026: {f.bultosPorHl} bultos por HL (ene–oct) · {f.hlPorPallet} HL por pallet y{" "}
-        {f.palletsPorRetiro} pallets por camión (Recepción de acarreo, jun–oct). Los viajes de
-        reparto los carga Flota/Entrega en su paquete.
+        {f.palletsPorRetiro} pallets por camión (Recepción de acarreo, jun–oct) · a distribuir{" "}
+        {Math.round(f.pctDistribuido * 100)} %. Viajes de acarreo: reales 2026 de la base de
+        Acarreo, todos con flete propio (sin entregas directas). Los viajes de reparto los carga
+        Flota/Entrega en su paquete.
       </p>
     </section>
   )
