@@ -5,6 +5,9 @@
  * Solo dibujo: no toca Supabase ni la request.
  */
 import PDFDocument from "pdfkit"
+import { PESOS_DEFAULT } from "@/lib/priorizacion/score"
+
+const pct = (w: number) => `${Math.round(w * 100)}%`
 import {
   COLOR_MUTED,
   COLOR_TEXT,
@@ -176,7 +179,9 @@ function buildPDF(doc: Doc, p: ReprogramadosPayload) {
   }
 
   const metodologia =
-    "El corte se decide por score (50% comportamiento + 35% importancia del cliente + 15% valor del pedido). " +
+    `El corte se decide por score (${pct(PESOS_DEFAULT.w_comportamiento)} comportamiento + ` +
+    `${pct(PESOS_DEFAULT.w_importancia)} importancia del cliente + ${pct(PESOS_DEFAULT.w_valor)} valor del pedido en $/bulto). ` +
+    "Orden: el primero a reprogramar arriba. " +
     "Comp. = comportamiento (rechazos por causa del cliente en 180 días); los rechazos por falla interna no cuentan. " +
     "45d = rechazos por su culpa en los últimos 45 días. RMD y NPS son banderas: no suman al score."
   doc.font("Helvetica").fontSize(7.5)

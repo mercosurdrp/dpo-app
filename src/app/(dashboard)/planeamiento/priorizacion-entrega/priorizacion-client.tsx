@@ -24,19 +24,17 @@ import type { FueraRutaDia, FueraRutaRegistro } from "@/actions/fuera-ruta"
 import { CLUSTER_LABELS } from "@/actions/clusterizacion-tipos"
 import type { FilaPriorizada } from "@/lib/priorizacion/score"
 
+const pct = (w: number) => `${Math.round(w * 100)}%`
+
 const money = (n: number) =>
   "$" + Math.round(n).toLocaleString("es-AR", { maximumFractionDigits: 0 })
 
-/** Fila ya resuelta (entra/sale) que se muestra en la tabla. */
-type FilaVista = FilaPriorizada & { entra: boolean; cae_por_volumen: boolean }
-
-/** Vistas armadas: combinan varios criterios, no son una sola columna. */
-type Preset = "reprogramar" | "score" | "score_bultos"
-const PRESETS: { id: Preset; label: string }[] = [
-  { id: "reprogramar", label: "A reprogramar primero" },
-  { id: "score", label: "Prioridad (score)" },
-  { id: "score_bultos", label: "Score + bultos" },
-]
+/**
+ * Fila ya resuelta (entra/sale) que se muestra en la tabla. `orden_corte` es la
+ * posición CONTADA DESDE ABAJO: 1 = el primero a reprogramar. Es sólo para mostrar;
+ * a la base va `posicion` (1 = el mejor), que es lo que guarda el histórico de cortes.
+ */
+type FilaVista = FilaPriorizada & { entra: boolean; cae_por_volumen: boolean; orden_corte: number }
 
 /** Columnas que se pueden ordenar haciendo clic en su encabezado. */
 type ColOrden =
@@ -44,13 +42,18 @@ type ColOrden =
   | "comportamiento" | "rmd" | "score" | "estado"
 type Dir = "desc" | "asc"
 
-/** Orden de la tabla: o una vista armada, o una columna clickeada. */
-type Orden = { tipo: "preset"; id: Preset } | { tipo: "col"; col: ColOrden; dir: Dir }
+/**
+ * Orden de la tabla. UN solo criterio por defecto: el ORDEN DE CORTE, de menor a
+ * mayor score —arriba el primero a reprogramar, abajo el mejor— (pedido de Sebastián
+ * 22/12/2026; antes había tres vistas armadas y ninguna seguía el score de punta a
+ * punta). Clic en una columna ordena por ella sólo para leer; no cambia el corte.
+ */
+type Orden = { tipo: "corte" } | { tipo: "col"; col: ColOrden; dir: Dir }
 
 /** Valor comparable de la columna. `null` = sin dato: va al fondo en los dos sentidos. */
 function valorCol(f: FilaVista, col: ColOrden): number | string | null {
   switch (col) {
-    case "posicion": return f.posicion
+    case "posicion": return f.orden_corte
     case "nombre": return f.nombre ?? `Cliente ${f.id_cliente}`
     case "cluster": return f.cluster ? CLUSTER_LABELS[f.cluster] : null
     case "bultos": return f.bultos
@@ -81,22 +84,9 @@ function ordenarFilas(filas: FilaVista[], orden: Orden): FilaVista[] {
       return signo * ((va as number) - (vb as number))
     })
   }
-  switch (orden.id) {
-    case "score":
-      return arr // ya viene en orden de prioridad (score desc)
-    case "score_bultos":
-      // Combinado: primero por score, y a igualdad de peso, el de más bultos.
-      return arr.sort((a, b) => b.score - a.score || b.bultos - a.bultos)
-    case "reprogramar":
-    default:
-      // Los que se caen ARRIBA, y entre ellos el de más bultos primero.
-      return arr.sort((a, b) => {
-        const af = a.entra ? 1 : 0
-        const bf = b.entra ? 1 : 0
-        if (af !== bf) return af - bf
-        return b.bultos - a.bultos
-      })
-  }
+  // Orden de corte: `filas` viene de mayor a menor prioridad (intocables primero),
+  // así que invertirla deja arriba al primero a reprogramar y abajo al mejor.
+  return arr.reverse()
 }
 
 /** Encabezado que ordena la tabla al clic. Primer clic: de mayor a menor. */
@@ -168,7 +158,7 @@ export function PriorizacionClient({
   /** Clientes que el usuario sacó/rescató a mano (override de la línea). */
   const [forzados, setForzados] = useState<Record<number, "entra" | "sale">>({})
   /** Orden de la tabla dentro de cada ciudad (vista armada o columna clickeada). */
-  const [orden, setOrden] = useState<Orden>({ tipo: "preset", id: "reprogramar" })
+  const [orden, setOrden] = useState<Orden>({ tipo: "corte" })
   /** Vista previa de los reprogramados (modal) antes de bajar el PDF. */
   const [preview, setPreview] = useState(false)
   /** Confirmación del corte, donde se escribe el comentario. */
@@ -210,7 +200,7 @@ export function PriorizacionClient({
         if (entra) acum += f.bultos
         const cae_por_volumen =
           hayCupo && !entra && !forzado && f.comportamiento >= 80 && f.bultos > cupo * 0.1
-        return { ...f, entra, cae_por_volumen }
+        return { ...f, entra, cae_por_volumen, orden_corte: c.filas.length - f.posicion + 1 }
       })
       const dentro = filas.filter((f) => f.entra)
       const fuera = filas.filter((f) => !f.entra)
@@ -228,13 +218,13 @@ export function PriorizacionClient({
   const totalCortados = ciudades.reduce((a, c) => a + c.cortados, 0)
   const hayAlgunCupo = ciudades.some((c) => c.hayCupo)
 
-  /** Reprogramados agrupados por ciudad, para el PDF (más bultos arriba). */
+  /** Reprogramados agrupados por ciudad, para el PDF, en ORDEN DE CORTE (el primero a reprogramar arriba). */
   const grupos = useMemo(
     () =>
       ciudades
         .map((c) => ({
           ciudad: c.ciudad,
-          filas: c.filas.filter((f) => !f.entra).sort((a, b) => b.bultos - a.bultos),
+          filas: c.filas.filter((f) => !f.entra).sort((a, b) => a.orden_corte - b.orden_corte),
           bultos: c.bultos_cortados,
           hl: c.hl_cortados,
           monto: c.monto_cortado,
@@ -399,9 +389,13 @@ export function PriorizacionClient({
             <Info className="h-3.5 w-3.5" /> Cómo se decide el corte
           </p>
           <p>
-            <strong>Score = 50% comportamiento + 35% importancia del cliente + 15% valor del pedido</strong>,
-            más {data.pesos.puntos_por_postergacion} puntos por cada vez que ya se le pospuso. El corte se
-            decide con el score; el orden de la tabla es sólo para leerla más cómodo.
+            <strong>
+              Score = {pct(data.pesos.w_comportamiento)} comportamiento + {pct(data.pesos.w_importancia)}{" "}
+              importancia del cliente + {pct(data.pesos.w_valor)} valor del pedido ($/bulto)
+            </strong>
+            , más {data.pesos.puntos_por_postergacion} puntos por cada vez que ya se le pospuso. La tabla va en{" "}
+            <strong>orden de corte</strong>: arriba el primero a reprogramar (menor score), abajo el mejor.
+            La columna # cuenta desde arriba: 1 = el primero que se cae.
           </p>
           <p>
             <strong>Comportamiento</strong> = entregas rechazadas <em>por causa del cliente</em> (sin dinero,
@@ -427,25 +421,20 @@ export function PriorizacionClient({
       {/* Barra de orden + PDF */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">Ordenar por</span>
-          <div className="inline-flex rounded-lg border bg-muted p-0.5">
-            {PRESETS.map((o) => (
-              <button
-                key={o.id}
-                onClick={() => setOrden({ tipo: "preset", id: o.id })}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  orden.tipo === "preset" && orden.id === o.id
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-          <span className="text-xs text-muted-foreground">
-            o hacé clic en una columna
-          </span>
+          {orden.tipo === "corte" ? (
+            <span className="text-xs text-muted-foreground">
+              <strong className="text-slate-700">Orden de corte:</strong> arriba el primero a reprogramar,
+              abajo el mejor
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setOrden({ tipo: "corte" })}
+              className="rounded-md border bg-background px-2.5 py-1 text-xs font-medium shadow-sm hover:bg-muted"
+            >
+              Volver al orden de corte
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <div className="relative">
@@ -526,7 +515,7 @@ export function PriorizacionClient({
                           </TableCell>
                           <TableCell>{ciudad}</TableCell>
                           <TableCell className="text-right tabular-nums">
-                            {fila.posicion}
+                            {fila.orden_corte}
                           </TableCell>
                           <TableCell className="text-right tabular-nums">
                             {fila.bultos.toLocaleString("es-AR")}
@@ -621,6 +610,7 @@ export function PriorizacionClient({
 
           {ciudades.map((c) => {
             const filasVista = ordenarFilas(c.filas, orden)
+            const ultimoCortado = filasVista.reduce((u, f, i) => (f.entra ? u : i), -1)
             return (
               <TabsContent key={c.ciudad} value={c.ciudad} className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -667,12 +657,13 @@ export function PriorizacionClient({
                   </TableHeader>
                   <TableBody>
                     {filasVista.map((f, i) => {
-                      const anterior = filasVista[i - 1]
-                      // La línea de corte sólo tiene sentido cuando la tabla va en
-                      // orden de prioridad: ahí el corte es contiguo.
+                      // La línea de corte sólo tiene sentido en el orden de corte. Va
+                      // debajo del ÚLTIMO que se cae: de ahí para abajo entran todos.
+                      // (Arriba de la línea puede quedar alguno chico que entra en el
+                      // hueco del camión: el llenado salta al que no cabe.)
                       const cruzaLinea =
-                        orden.tipo === "preset" && orden.id === "score" &&
-                        c.hayCupo && anterior?.entra && !f.entra
+                        orden.tipo === "corte" && c.hayCupo && c.cortados > 0 &&
+                        i === ultimoCortado + 1
                       return (
                         <Fila
                           key={f.id_cliente}
@@ -821,7 +812,7 @@ function ReprogramadosPreview({
               rmd_prom: f.rmd_prom,
               rechazos_45d: f.rechazos_45d,
               veces_pospuesto: f.veces_pospuesto,
-              posicion: f.posicion,
+              posicion: f.orden_corte,
               // Si era fuera de ruta, el PDF lo grita: cortarlo deshace una entrega ya gestionada.
               motivo:
                 (fueraRutaPorCliente.has(f.id_cliente) ? "FUERA DE RUTA · " : "") +
@@ -903,7 +894,7 @@ function ReprogramadosPreview({
                   <TableBody>
                     {g.filas.map((f) => (
                       <TableRow key={f.id_cliente}>
-                        <TableCell className="text-xs text-muted-foreground">{f.posicion}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{f.orden_corte}</TableCell>
                         <TableCell className="text-sm font-medium">
                           {f.nombre ?? `Cliente ${f.id_cliente}`}
                           <span className="ml-1 text-xs font-normal text-muted-foreground">#{f.id_cliente}</span>
@@ -1043,7 +1034,7 @@ function Fila({
           <TableCell colSpan={11} className="p-0">
             <div className="flex items-center gap-2 border-t-2 border-dashed border-red-400 py-1.5 text-xs font-semibold text-red-600">
               <Scissors className="h-3.5 w-3.5" />
-              LÍNEA DE CORTE — de acá para abajo se reprograma ({cupo} bultos de camión)
+              LÍNEA DE CORTE — de acá para arriba se reprograma, para abajo entra ({cupo} bultos de camión)
             </div>
           </TableCell>
         </TableRow>
@@ -1054,7 +1045,7 @@ function Fila({
           resaltado ? "ring-2 ring-inset ring-sky-400" : ""
         }`}
       >
-        <TableCell className="text-xs text-muted-foreground">{f.posicion}</TableCell>
+        <TableCell className="text-xs text-muted-foreground">{f.orden_corte}</TableCell>
         <TableCell>
           <div
             className="max-w-[170px] truncate font-medium"

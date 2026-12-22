@@ -17,7 +17,7 @@
  * 2) El ranking es POR CIUDAD. Un pedido de Arrecifes no compite por lugar con uno de
  *    Pergamino: son camiones distintos. Rankearlos juntos no significa nada.
  *
- * 3) El COMPORTAMIENTO manda (50%). Y comportamiento = lo que el cliente HACE, medido
+ * 3) El COMPORTAMIENTO es el eje más pesado (40%). Y comportamiento = lo que el cliente HACE, medido
  *    por sus rechazos por causa propia (sin dinero / cerrado / sin envases) sobre las
  *    entregas REALES de la ventana.
  *    🚨 RMD y NPS NO entran al score, y no es un olvido: se midieron sobre los clientes
@@ -29,8 +29,11 @@
  * 4) La IMPORTANCIA del cliente (35%) es el cluster, no el precio de lo que pidió. Sin
  *    este eje, un Ganador que compra producto barato en volumen queda al fondo.
  *
- * 5) El VALOR del pedido ($/bulto) es sólo el desempate (15%). El cupo es de bultos, así
- *    que entre dos clientes iguales entra el que rinde más por bulto de camión.
+ * 5) El VALOR del pedido es $/bulto (25%). El cupo es de bultos, así que entre dos
+ *    clientes parecidos entra el que rinde más por bulto de camión.
+ *    Pesos 40/35/25 desde el 22/12/2026 (antes 50/35/15): el 75% de los clientes con
+ *    pedido no tiene rechazos y saca 100 en comportamiento, así que con 15% el valor
+ *    casi no movía el orden. Sebastián eligió mantener $/bulto (no el monto total).
  *
  * 6) La URGENCIA por postergaciones previas es lo que impide que esto sea una injusticia
  *    automatizada: sin memoria, el mismo cliente queda último todos los días. Cada corte
@@ -52,9 +55,9 @@ export interface PesosPriorizacion {
 }
 
 export const PESOS_DEFAULT: PesosPriorizacion = {
-  w_comportamiento: 0.5,
+  w_comportamiento: 0.4,
   w_importancia: 0.35,
-  w_valor: 0.15,
+  w_valor: 0.25,
   puntos_por_postergacion: 15,
   pospuesto_intocable: 2,
 }
