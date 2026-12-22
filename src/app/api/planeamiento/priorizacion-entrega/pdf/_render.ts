@@ -182,7 +182,7 @@ function buildPDF(doc: Doc, p: ReprogramadosPayload) {
     `El corte se decide por score (${pct(PESOS_DEFAULT.w_comportamiento)} comportamiento + ` +
     `${pct(PESOS_DEFAULT.w_importancia)} importancia del cliente + ${pct(PESOS_DEFAULT.w_valor)} valor del pedido en $/bulto). ` +
     "Orden: el primero a reprogramar arriba. " +
-    "Comp. = comportamiento (rechazos por causa del cliente en 180 días); los rechazos por falla interna no cuentan. " +
+    "Comp. = comportamiento (rechazos por causa del cliente en los últimos 45 días; sin dinero, cerrado y sin envases valen igual); los rechazos por falla interna no cuentan. " +
     "45d = rechazos por su culpa en los últimos 45 días. RMD y NPS son banderas: no suman al score."
   doc.font("Helvetica").fontSize(7.5)
   ensureSpace(doc, doc.heightOfString(metodologia, { width: usable }))

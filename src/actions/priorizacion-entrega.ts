@@ -8,6 +8,7 @@ import {
   PESOS_DEFAULT,
   VENTANA_DIAS,
   VENTANA_RECIENTE_DIAS,
+  VENTANA_RMD_DIAS,
   type EntradaPriorizacion,
   type PesosPriorizacion,
   type CiudadPriorizada,
@@ -297,7 +298,7 @@ export async function getPriorizacionEntrega(
         getPerfilClientes(desde, hasta),
         getRechazosPorCliente(desde, hasta),
         getRechazosPorCliente(desdeReciente, hasta),
-        getBanderas(desde),
+        getBanderas(restarDias(hasta, VENTANA_RMD_DIAS)),
         getPospuestos(fechaEntrega),
       ])
 
@@ -354,7 +355,9 @@ export async function getPriorizacionEntrega(
         cluster: perfil?.cluster ?? null,
         entregas: perfil?.entregas ?? 0,
         rechazos: r?.eventos ?? 0,
-        rechazos_pesados: r?.pesados ?? 0,
+        // Todos los motivos valen 1 (PESO_MOTIVO): se usa el conteo, no `pesados`,
+        // que la RPC sigue calculando con sin envases ×0,5.
+        rechazos_pesados: r?.eventos ?? 0,
         motivos: r?.motivos ?? "",
         rechazos_45d: rechazosRecientes.get(p.id_cliente)?.eventos ?? 0,
         veces_pospuesto: pospuestos.get(p.id_cliente) ?? 0,

@@ -407,9 +407,9 @@ export function PriorizacionClient({
             (0,2% de notas bajas) y el NPS cubre el 17% de los clientes. Se muestran como bandera en la fila.
           </p>
           <p>
-            La bandera <strong>“Rechazó hace poco”</strong> marca al cliente que rechazó por su culpa en los
-            <strong> últimos 45 días</strong> (señal reciente). No cambia el score: el comportamiento se mide
-            sobre la ventana larga de <strong>180 días</strong>, porque a 45 casi no hay señal.
+            El comportamiento se mide sobre los <strong>últimos 45 días</strong>: lo que el cliente hace
+            ahora. <strong>Sin dinero, cerrado y sin envases valen lo mismo</strong> (un rechazo cada uno).
+            La bandera <strong>“Rechazó hace poco”</strong> marca esos mismos rechazos.
           </p>
           <p>
             A las <strong>{data.pesos.pospuesto_intocable} postergaciones</strong> el cliente pasa a
@@ -1092,7 +1092,7 @@ function Fila({
             />
             <TooltipContent>
               {f.entregas > 0
-                ? `${f.rechazos} entregas rechazadas por su culpa sobre ${f.entregas} entregas (${(f.tasa_rechazo * 100).toFixed(0)}%) — ventana de 180 días`
+                ? `${f.rechazos} entregas rechazadas por su culpa sobre ${f.entregas} entregas (${(f.tasa_rechazo * 100).toFixed(0)}%) — últimos 45 días`
                 : "Sin historia de entregas en la ventana"}
             </TooltipContent>
           </Tooltip>

@@ -71,25 +71,36 @@ export const IMPORTANCIA_CLUSTER: Record<ClusterId, number> = {
 }
 
 /**
- * Peso del motivo de rechazo. Sin dinero y cerrado son viaje perdido puro; sin envases
- * es más leve (la entrega igual se hace, falta el retorno).
+ * Peso del motivo de rechazo. Los tres valen 1 desde el 22/12/2026 (Sebastián: "sin
+ * envases cuenta como un rechazo sin dinero"); antes sin envases valía 0,5.
+ * 🚨 La RPC `rechazos_culpa_cliente` todavía pondera sin envases ×0,5 en `pesados`:
+ * por eso el score usa `eventos` (el conteo), que con todos en 1 es lo mismo.
  * Los rechazos por falla NUESTRA (error de preventa, de distribución, sin stock, mal
  * facturado…) NO cuentan: no son comportamiento del cliente.
  */
 export const PESO_MOTIVO: Record<string, number> = {
   "SIN DINERO": 1,
   "CERRADO": 1,
-  "SIN ENVASES": 0.5,
+  "SIN ENVASES": 1,
 }
 
-/** Ventana de comportamiento. A 45 días casi no hay señal (17 clientes); a 180, hay 71. */
-export const VENTANA_DIAS = 180
+/**
+ * Ventana de comportamiento: rechazos Y entregas (el denominador) de los últimos 45
+ * días. Decisión de Sebastián 22/12/2026 (antes 180): pesa lo que el cliente hace
+ * ahora, no lo de hace medio año. Contra: hay menos clientes con señal (a 45 días
+ * eran 17 contra 71 a 180, medido en jul/2026) y cada rechazo pesa más, porque el
+ * denominador es más chico.
+ */
+export const VENTANA_DIAS = 45
 
 /**
- * Ventana corta para la BANDERA "rechazó hace poco". Es una señal reciente que se
- * MUESTRA en la fila; NO entra al score (el score usa la ventana larga de 180 días).
+ * Ventana de la BANDERA "rechazó hace poco". Hoy coincide con la del score; se deja
+ * aparte por si se quiere una señal más corta.
  */
 export const VENTANA_RECIENTE_DIAS = 45
+
+/** Ventana del RMD (bandera, no suma al score): a 45 días casi no hay puntuaciones. */
+export const VENTANA_RMD_DIAS = 180
 
 // ── Entrada / salida ─────────────────────────────────────────────────────────
 
@@ -110,7 +121,7 @@ export interface EntradaPriorizacion {
   entregas: number
   /** Entregas rechazadas por causa del cliente en la ventana. */
   rechazos: number
-  /** Suma ponderada por motivo de esos rechazos (ver PESO_MOTIVO). */
+  /** Suma ponderada por motivo de esos rechazos (ver PESO_MOTIVO; hoy todos valen 1). */
   rechazos_pesados: number
   /** Detalle "SIN DINERO×3, CERRADO×1" para mostrar el porqué en la fila. */
   motivos: string
