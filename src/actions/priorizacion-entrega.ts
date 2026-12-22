@@ -24,6 +24,7 @@ import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
 import { IS_MISIONES } from "@/lib/empresa"
 import { hoyArg } from "@/lib/fuera-ruta/sync-chess"
+import { getDiasPactados } from "@/lib/fuera-ruta/dias-pactados"
 
 type Result<T> = { data: T } | { error: string }
 
@@ -63,6 +64,49 @@ function restarDias(fecha: string, dias: number): string {
   return dt.toISOString().slice(0, 10)
 }
 
+/** Días mínimos de semestre en curso para clusterizar sobre él. */
+const MIN_DIAS_SEMESTRE_EN_CURSO = 90
+
+/**
+ * Semestre del clúster para priorizar: el EN CURSO (el que contiene `hasta`), no el
+ * último cerrado que usa por defecto Clusterización 4.2. Con el cerrado, los clientes
+ * dados de alta después quedaban sin clúster y sin localidad (24/12/2026: 30 clientes
+ * nuevos de jul–dic en "OTRAS"; pedido de Sebastián 22/12/2026). En los primeros
+ * `MIN_DIAS_SEMESTRE_EN_CURSO` días el semestre en curso tiene muy pocos datos y se
+ * vuelve al último cerrado (`undefined` = default de `consultarClusterClientes`).
+ */
+function semestreParaPriorizar(hasta: string): string | undefined {
+  const [y, m, d] = hasta.split("-").map((s) => parseInt(s, 10))
+  const mitad = m <= 6 ? 1 : 2
+  const inicio = Date.UTC(y, mitad === 1 ? 0 : 6, 1)
+  const dias = (Date.UTC(y, m - 1, d) - inicio) / 86_400_000
+  return dias >= MIN_DIAS_SEMESTRE_EN_CURSO ? `${y}-S${mitad}` : undefined
+}
+
+/**
+ * Localidad y nombre de la ÚLTIMA factura de cada cliente con pedido: respaldo del
+ * maestro de clientes de Chess. La ciudad de ruteo NO puede depender de que el
+ * cliente haya comprado en el semestre del clúster: un cliente nuevo o que volvió a
+ * comprar quedaba sin localidad y caía en "OTRAS".
+ */
+async function getUltimaLocalidad(
+  ids: number[],
+): Promise<Map<number, { nombre: string | null; localidad: string | null }>> {
+  const out = new Map<number, { nombre: string | null; localidad: string | null }>()
+  if (ids.length === 0) return out
+  const { rows } = await getPool().query<{
+    id_cliente: number; nombre: string | null; localidad: string | null
+  }>(`
+    select distinct on (id_cliente) id_cliente, nombre_cliente nombre, ds_localidad localidad
+    from comprobantes
+    where id_cliente = any($1) and anulado = 'NO' and ds_localidad is not null
+    order by id_cliente, fecha desc`, [ids])
+  for (const r of rows) {
+    out.set(Number(r.id_cliente), { nombre: r.nombre?.trim() || null, localidad: r.localidad })
+  }
+  return out
+}
+
 /**
  * Cluster + ENTREGAS REALES por cliente, desde la base de ventas (`comprobantes`).
  *
@@ -75,13 +119,14 @@ async function getPerfilClientes(
   hasta: string,
 ): Promise<Map<number, PerfilCliente>> {
   const pool = getPool()
-  // 🚨 El clúster NO se recalcula acá con reglas propias: sale del MISMO período y
-  // las MISMAS reglas que la pantalla de Clusterización 4.2 (`consultarClusterClientes`
-  // + los helpers de `clusterizacion-tipos`). Antes esta función cortaba por mediana
-  // sobre fechas fijas, así que el corte de pedidos priorizaba con ~770 "ganadores"
-  // mientras la pantalla mostraba 168, y el SOP describía algo que el sistema no hacía.
+  // 🚨 El clúster NO se recalcula acá con reglas propias: sale de las MISMAS reglas
+  // que la pantalla de Clusterización 4.2 (`consultarClusterClientes` + los helpers
+  // de `clusterizacion-tipos`). Antes esta función cortaba por mediana sobre fechas
+  // fijas, así que el corte de pedidos priorizaba con ~770 "ganadores" mientras la
+  // pantalla mostraba 168, y el SOP describía algo que el sistema no hacía.
+  // El semestre sí difiere: acá va el EN CURSO (ver `semestreParaPriorizar`).
   const [ventas, entregas] = await Promise.all([
-    consultarClusterClientes(),
+    consultarClusterClientes(semestreParaPriorizar(hasta)),
     pool.query<{ id_cliente: number; n: string }>(`
       select id_cliente, count(distinct fecha::date) n
       from comprobantes
@@ -284,14 +329,24 @@ export async function getPriorizacionEntrega(
       return { error: `No hay pedidos pendientes con fecha de entrega ${fechaEntrega}.` }
     }
 
+    // Localidad: 1º maestro de clientes de Chess (foto diaria del cron de fuera de
+    // ruta, es la ficha VIGENTE del cliente, incluye altas que todavía no facturaron);
+    // 2º última factura; 3º el perfil del clúster. Ninguna depende del semestre.
+    const [maestro, ultimas] = await Promise.all([
+      getDiasPactados(hoyArg()).then((r) => r.mapa).catch(() => null),
+      getUltimaLocalidad(pedidos.map((p) => p.id_cliente)),
+    ])
+
     const entradas: EntradaPriorizacion[] = pedidos.map((p) => {
       const perfil = perfiles.get(p.id_cliente)
+      const ultima = ultimas.get(p.id_cliente)
+      const ficha = maestro?.[String(p.id_cliente)]
       const r = rechazos.get(p.id_cliente)
       const rmd = banderas.rmd.get(p.id_cliente)
       return {
         id_cliente: p.id_cliente,
-        nombre: perfil?.nombre ?? null,
-        localidad: perfil?.localidad ?? null,
+        nombre: perfil?.nombre ?? ficha?.nombre ?? ultima?.nombre ?? null,
+        localidad: ficha?.localidad || ultima?.localidad || perfil?.localidad || null,
         bultos: p.bultos,
         hl: p.hl,
         monto: p.monto,
