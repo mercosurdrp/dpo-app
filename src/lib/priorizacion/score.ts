@@ -17,7 +17,7 @@
  * 2) El ranking es POR CIUDAD. Un pedido de Arrecifes no compite por lugar con uno de
  *    Pergamino: son camiones distintos. Rankearlos juntos no significa nada.
  *
- * 3) El COMPORTAMIENTO es el eje más pesado (40%). Y comportamiento = lo que el cliente HACE, medido
+ * 3) El COMPORTAMIENTO pesa 35%, a la par del valor. Y comportamiento = lo que el cliente HACE, medido
  *    por sus rechazos por causa propia (sin dinero / cerrado / sin envases) sobre las
  *    entregas REALES de la ventana.
  *    🚨 RMD y NPS NO entran al score, y no es un olvido: se midieron sobre los clientes
@@ -26,14 +26,16 @@
  *    los clientes (30 promotores, 2 detractores). Ponderarlos movería 3 clientes sobre
  *    199: sería decoración. Se muestran como BANDERA en la fila, no como puntos.
  *
- * 4) La IMPORTANCIA del cliente (35%) es el cluster, no el precio de lo que pidió. Sin
+ * 4) La IMPORTANCIA del cliente (30%) es el cluster, no el precio de lo que pidió. Sin
  *    este eje, un Ganador que compra producto barato en volumen queda al fondo.
  *
- * 5) El VALOR del pedido es $/bulto (25%). El cupo es de bultos, así que entre dos
+ * 5) El VALOR del pedido es $/bulto (35%). El cupo es de bultos, así que entre dos
  *    clientes parecidos entra el que rinde más por bulto de camión.
  *    Pesos 40/35/25 desde el 22/12/2026 (antes 50/35/15): el 75% de los clientes con
  *    pedido no tiene rechazos y saca 100 en comportamiento, así que con 15% el valor
  *    casi no movía el orden. Sebastián eligió mantener $/bulto (no el monto total).
+ *    Pesos 35/30/35 desde el 23/12/2026: Sebastián quiere que el valor del pedido pese
+ *    más ("creo que es importante").
  *
  * 6) La URGENCIA por postergaciones previas es lo que impide que esto sea una injusticia
  *    automatizada: sin memoria, el mismo cliente queda último todos los días. Cada corte
@@ -55,9 +57,9 @@ export interface PesosPriorizacion {
 }
 
 export const PESOS_DEFAULT: PesosPriorizacion = {
-  w_comportamiento: 0.4,
-  w_importancia: 0.35,
-  w_valor: 0.25,
+  w_comportamiento: 0.35,
+  w_importancia: 0.3,
+  w_valor: 0.35,
   puntos_por_postergacion: 15,
   pospuesto_intocable: 2,
 }
