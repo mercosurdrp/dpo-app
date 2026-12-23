@@ -26,10 +26,12 @@ interface Props {
   preguntaId: string
   template: OwdTemplate | null
   kpis: OwdKpisMini | null
+  /** Plantillas propias del punto cuando lo cubre una OWD unificada. */
+  otras?: OwdTemplate[]
   isAdmin: boolean
 }
 
-export function OwdTab({ preguntaId, template, kpis, isAdmin }: Props) {
+export function OwdTab({ preguntaId, template, kpis, otras = [], isAdmin }: Props) {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
 
@@ -87,6 +89,7 @@ export function OwdTab({ preguntaId, template, kpis, isAdmin }: Props) {
 
   return (
     <div className="space-y-4">
+      <p className="font-semibold text-slate-900">{template.nombre}</p>
       <Card>
         <CardContent className="grid gap-4 pt-6 sm:grid-cols-3">
           <div>
@@ -129,6 +132,22 @@ export function OwdTab({ preguntaId, template, kpis, isAdmin }: Props) {
           </Link>
         )}
       </div>
+
+      {otras.length > 0 && (
+        <div className="border-t pt-3 text-sm">
+          <p className="text-muted-foreground">También en este punto</p>
+          {otras.map((o) => (
+            <Link
+              key={o.id}
+              href={`/owd/${o.id}`}
+              className="mt-1 block font-medium text-slate-900 underline-offset-4 hover:underline"
+            >
+              {o.nombre}
+              {!o.activo && " (anterior, con sus observaciones)"}
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

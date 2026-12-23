@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server"
 import { requireAuth, requireRole } from "@/lib/session"
 import { registerActivity } from "@/lib/dpo-activity"
 import { resolverPadron, normalizarNombre, esPorCobertura } from "@/lib/warehouse/owd-padron"
+import { puntosExtraDe, templateUnificadaDe } from "@/lib/owd-puntos"
 
 const OWD_FOTOS_BUCKET = "owd-evidencias"
 
@@ -247,10 +248,11 @@ export async function getOwdTemplateById(
   }
 }
 
-// Para el tab OWD de un punto: devuelve la plantilla del punto o null si no existe
+// Para el tab OWD de un punto: devuelve la plantilla del punto o null si no existe.
+// Si el punto lo cubre una OWD unificada, manda esa y la propia va en `otras`.
 export async function getOwdTemplateByPregunta(
   preguntaId: string,
-): Promise<{ data: OwdTemplate | null } | { error: string }> {
+): Promise<{ data: OwdTemplate | null; otras: OwdTemplate[] } | { error: string }> {
   try {
     await requireAuth()
     const supabase = await createClient()
@@ -260,7 +262,21 @@ export async function getOwdTemplateByPregunta(
       .eq("pregunta_id", preguntaId)
       .maybeSingle()
     if (error) return { error: error.message }
-    return { data: (data as OwdTemplate) ?? null }
+    const propia = (data as OwdTemplate) ?? null
+
+    const unificadaId = templateUnificadaDe(preguntaId)
+    if (unificadaId) {
+      const { data: unificada, error: errU } = await supabase
+        .from("owd_templates")
+        .select("*")
+        .eq("id", unificadaId)
+        .maybeSingle()
+      if (errU) return { error: errU.message }
+      if (unificada) {
+        return { data: unificada as OwdTemplate, otras: propia ? [propia] : [] }
+      }
+    }
+    return { data: propia, otras: [] }
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Error desconocido" }
   }
@@ -708,18 +724,27 @@ export async function createObservacion(
       }
     }
 
-    await registerActivity(supabase, {
-      tipo: "owd_creada",
-      titulo: `${tpl?.nombre ?? "OWD"} — ${input.empleadoObservado}`,
-      descripcion: `${totalOk} OK, ${totalNook} NO OK (${pct.toFixed(0)}%)`,
-      pilar_codigo,
-      punto_codigo,
-      referencia_id: obs.id,
-      referencia_tipo: "owd_observacion",
-      user_id: profile.id,
-      user_nombre: profile.nombre,
-      metadata: { supervisor: input.supervisor, pct_cumplimiento: pct, template_id: input.templateId },
-    })
+    // Una OWD unificada deja evidencia en cada punto que cubre, no sólo en el principal.
+    const puntosEvidencia = [
+      { pilar_codigo, punto_codigo },
+      ...puntosExtraDe(input.templateId).map((p) => ({
+        pilar_codigo: p.pilarCodigo,
+        punto_codigo: p.numero,
+      })),
+    ]
+    for (const punto of puntosEvidencia) {
+      await registerActivity(supabase, {
+        tipo: "owd_creada",
+        titulo: `${tpl?.nombre ?? "OWD"} — ${input.empleadoObservado}`,
+        descripcion: `${totalOk} OK, ${totalNook} NO OK (${pct.toFixed(0)}%)`,
+        ...punto,
+        referencia_id: obs.id,
+        referencia_tipo: "owd_observacion",
+        user_id: profile.id,
+        user_nombre: profile.nombre,
+        metadata: { supervisor: input.supervisor, pct_cumplimiento: pct, template_id: input.templateId },
+      })
+    }
 
     // Si la OWD se cargó desde el calendario, marcar la agenda como realizada
     // y vincularla a esta observación (best-effort: no rompe el guardado).
@@ -1188,7 +1213,9 @@ export async function getOwdTendenciaOperarios(
         .select("id, empleado_observado, rol_empleado, fecha, pct_cumplimiento")
         .eq("template_id", templateId)
         .order("fecha", { ascending: true }),
-      supabase.from("owd_items").select("*").eq("template_id", templateId).eq("active", true),
+      // Con los inactivos: si la plantilla se acortó, las observaciones viejas
+      // siguen contando para la tendencia del operario.
+      supabase.from("owd_items").select("*").eq("template_id", templateId),
       supabase
         .from("owd_planes")
         .select("operario, estado")
@@ -1281,7 +1308,9 @@ export async function getOwdTendenciaOperarios(
         criticoNook,
         itemsNook,
       })
-      for (const id of itemsNook) entry.itemNookCount.set(id, (entry.itemNookCount.get(id) ?? 0) + 1)
+      // Recurrentes: sólo ítems vigentes, los que ya no se observan no se reclaman.
+      for (const id of itemsNook.filter((i) => itemsOperario.get(i)?.active))
+        entry.itemNookCount.set(id, (entry.itemNookCount.get(id) ?? 0) + 1)
       porOperario.set(o.empleado_observado, entry)
     }
 

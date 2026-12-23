@@ -1,5 +1,6 @@
 "use client"
 
+import { textoPuntosExtra } from "@/lib/owd-puntos"
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -144,6 +145,7 @@ export function OwdTemplateClient({ templateId, contexto, kpis, observaciones, i
             />
             <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
               {contexto.pilar_nombre} · {contexto.pregunta_numero}
+              {textoPuntosExtra(templateId) && ` · ${textoPuntosExtra(templateId)}`}
             </span>
           </div>
           <h1 className="text-2xl font-bold text-slate-900">{contexto.template.nombre}</h1>

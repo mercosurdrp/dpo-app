@@ -77,6 +77,7 @@ export default async function PreguntaPage({
   const profile = await requireAuth()
   const owdTplRes = await getOwdTemplateByPregunta(preguntaId)
   const owdTemplate = "data" in owdTplRes ? owdTplRes.data : null
+  const owdOtras = "data" in owdTplRes ? owdTplRes.otras : []
   const owdKpisRes = owdTemplate ? await getOwdKpis(owdTemplate.id) : null
   const owdKpis = owdKpisRes && "data" in owdKpisRes ? owdKpisRes.data : null
 
@@ -104,6 +105,7 @@ export default async function PreguntaPage({
       puedeCrearTareas={puedeCrearTareas}
       owdTemplate={owdTemplate}
       owdKpis={owdKpis}
+      owdOtras={owdOtras}
       isAdmin={profile.role === "admin"}
       mostrarVentanasHorarias={esPunto44}
       mostrarPospuestos={esPunto42}

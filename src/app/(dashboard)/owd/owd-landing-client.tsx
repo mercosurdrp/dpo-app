@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { ClipboardCheck, Settings, Plus, CalendarCheck, CalendarDays } from "lucide-react"
 import type { OwdTemplateResumen } from "@/types/database"
 import { esPorCobertura } from "@/lib/warehouse/owd-padron"
+import { textoPuntosExtra } from "@/lib/owd-puntos"
 
 interface Props {
   templates: OwdTemplateResumen[]
@@ -87,6 +88,11 @@ export function OwdLandingClient({ templates, isAdmin, canAgenda }: Props) {
                       {t.template.nombre}
                     </p>
                     <p className="line-clamp-2 text-xs text-muted-foreground">{t.pregunta_texto}</p>
+                    {textoPuntosExtra(t.template.id) && (
+                      <p className="text-xs text-muted-foreground">
+                        Vale también para {textoPuntosExtra(t.template.id)}
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center justify-between border-t pt-3 text-sm">
                     <span className="flex items-center gap-1 text-muted-foreground">

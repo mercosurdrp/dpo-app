@@ -1345,6 +1345,7 @@ export function PreguntaGestionClient({
   puedeCrearTareas = false,
   owdTemplate = null,
   owdKpis = null,
+  owdOtras = [],
   isAdmin = false,
   mostrarVentanasHorarias = false,
   coberturaVh = null,
@@ -1359,6 +1360,7 @@ export function PreguntaGestionClient({
   puedeCrearTareas?: boolean
   owdTemplate?: OwdTemplate | null
   owdKpis?: OwdKpisMini | null
+  owdOtras?: OwdTemplate[]
   isAdmin?: boolean
   /** Sólo el punto Entrega 4.4 muestra el tab de ventanas horarias. */
   mostrarVentanasHorarias?: boolean
@@ -1730,6 +1732,7 @@ export function PreguntaGestionClient({
             preguntaId={pregunta.id}
             template={owdTemplate}
             kpis={owdKpis}
+            otras={owdOtras}
             isAdmin={isAdmin}
           />
         </TabsContent>
