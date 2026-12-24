@@ -15,12 +15,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import {
   AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Truck, Scissors, Clock,
   ShieldCheck, PackageX, Info, Eye, Download, Route, Camera,
-  Search, X,
+  Search, X, Copy,
 } from "lucide-react"
 import { CortesRegistradosPanel } from "./cortes-registrados-panel"
 import { toast } from "sonner"
 import { registrarCorte, type PriorizacionData, type VrlMes } from "@/actions/priorizacion-entrega"
 import type { FueraRutaDia, FueraRutaRegistro } from "@/actions/fuera-ruta"
+import type { MarcaAlerta } from "@/actions/alertas-pedidos"
 import { CLUSTER_LABELS } from "@/actions/clusterizacion-tipos"
 import type { FilaPriorizada } from "@/lib/priorizacion/score"
 
@@ -145,11 +146,12 @@ function colorComportamiento(c: number): string {
 }
 
 export function PriorizacionClient({
-  data, vrl, fueraRuta,
+  data, vrl, fueraRuta, alertas,
 }: {
   data: PriorizacionData
   vrl: VrlMes[]
   fueraRuta: FueraRutaDia
+  alertas: MarcaAlerta[]
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -183,6 +185,12 @@ export function PriorizacionClient({
     for (const f of fueraRuta.filas) if (f.cod_cliente != null) m.set(f.cod_cliente, f)
     return m
   }, [fueraRuta.filas])
+
+  /** Alertas del pedido (duplicado / cantidad atípica) por cliente: sólo marcan la fila. */
+  const alertaPorCliente = useMemo(
+    () => new Map(alertas.map((a) => [a.id_cliente, a])),
+    [alertas],
+  )
 
   /** Aplica el cupo de cada ciudad + los overrides manuales. */
   const ciudades = useMemo(() => {
@@ -341,6 +349,7 @@ export function PriorizacionClient({
             />
           </div>
           <BotonFueraRuta fecha={data.fecha_entrega} n={fueraRuta.filas.length} />
+          <BotonAlertas fecha={data.fecha_entrega} n={alertas.length} />
           <Button onClick={() => setConfirmar(true)} disabled={pending || totalCortados === 0}>
             <Scissors className="mr-1 h-4 w-4" />
             {pending ? "Guardando…" : `Registrar corte (${totalCortados})`}
@@ -672,6 +681,8 @@ export function PriorizacionClient({
                           cruzaLinea={cruzaLinea}
                           cupo={c.cupo}
                           fueraRuta={fueraRutaPorCliente.get(f.id_cliente)}
+                          alerta={alertaPorCliente.get(f.id_cliente)}
+                          fecha={data.fecha_entrega}
                           resaltado={resaltado === f.id_cliente}
                           onForzar={(modo) =>
                             setForzados((p) => ({ ...p, [f.id_cliente]: modo }))
@@ -963,17 +974,35 @@ function BotonFueraRuta({ fecha, n }: { fecha: string; n: number }) {
   )
 }
 
+/** Botón a las alertas de pedidos: duplicados y cantidad atípica. `n` = clientes con alerta. */
+function BotonAlertas({ fecha, n }: { fecha: string; n: number }) {
+  return (
+    <Link
+      href={`/planeamiento/priorizacion-entrega/alertas-pedidos?fecha=${fecha}`}
+      className={buttonVariants({ variant: "outline" })}
+    >
+      <Copy className="mr-1 h-4 w-4" /> Alertas de pedidos
+      {n > 0 && (
+        <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-100 px-1 text-[10px] font-bold text-red-700">
+          {n}
+        </span>
+      )}
+    </Link>
+  )
+}
+
 /**
  * Vista de la página cuando NO hay pedidos pendientes para la fecha (p. ej. un
  * día pasado): el ranking no se puede armar; quedan los cortes registrados y el
  * botón al fuera de ruta, que es un registro con historia.
  */
 export function FueraRutaSolo({
-  error, fecha, nFueraRuta,
+  error, fecha, nFueraRuta, nAlertas,
 }: {
   error: string
   fecha: string
   nFueraRuta: number
+  nAlertas: number
 }) {
   const router = useRouter()
   return (
@@ -996,6 +1025,7 @@ export function FueraRutaSolo({
             />
           </div>
           <BotonFueraRuta fecha={fecha} n={nFueraRuta} />
+          <BotonAlertas fecha={fecha} n={nAlertas} />
         </div>
       </div>
       {/* En una fecha pasada esto es lo ÚNICO que reconstruye el día: a quién se dejó abajo. */}
@@ -1012,7 +1042,7 @@ export function FueraRutaSolo({
 }
 
 function Fila({
-  f, hayCupo, cruzaLinea, cupo, fueraRuta, resaltado = false, onForzar,
+  f, hayCupo, cruzaLinea, cupo, fueraRuta, alerta, fecha, resaltado = false, onForzar,
 }: {
   f: FilaVista
   hayCupo: boolean
@@ -1020,6 +1050,9 @@ function Fila({
   cupo: number
   /** Registro fuera de ruta del día para este cliente, si lo hay. */
   fueraRuta?: FueraRutaRegistro
+  /** Alerta del pedido, si la hay. No cambia el score. */
+  alerta?: MarcaAlerta
+  fecha: string
   /** Se llegó a esta fila desde la búsqueda: se marca para encontrarla de un vistazo. */
   resaltado?: boolean
   onForzar: (modo: "entra" | "sale") => void
@@ -1074,6 +1107,19 @@ function Fila({
                   . Cortarlo deshace ese acuerdo.
                 </TooltipContent>
               </Tooltip>
+            )}
+            {alerta && (
+              <Link
+                href={`/planeamiento/priorizacion-entrega/alertas-pedidos?fecha=${fecha}`}
+                title="Ver la alerta del pedido"
+              >
+                <Badge className="h-4 border-0 bg-red-100 px-1 text-[10px] font-semibold text-red-800">
+                  {[
+                    alerta.identicos ? "Pedido idéntico" : alerta.duplicado ? "Posible duplicado" : null,
+                    alerta.atipico ? "Cantidad atípica" : null,
+                  ].filter(Boolean).join(" · ")}
+                </Badge>
+              </Link>
             )}
           </div>
         </TableCell>

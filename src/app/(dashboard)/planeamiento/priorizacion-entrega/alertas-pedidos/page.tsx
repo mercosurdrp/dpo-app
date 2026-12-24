@@ -1,0 +1,52 @@
+import Link from "next/link"
+import { ArrowLeft, Copy } from "lucide-react"
+import { redirect } from "next/navigation"
+import { getAlertasPedidos } from "@/actions/alertas-pedidos"
+import { IS_MISIONES } from "@/lib/empresa"
+import { hoyArg } from "@/lib/fuera-ruta/sync-chess"
+import { FechaFueraRuta } from "../fuera-de-ruta/fecha-fuera-ruta"
+import { AlertasPedidosClient } from "./alertas-client"
+
+export const dynamic = "force-dynamic"
+
+/**
+ * Alertas de pedidos para el ruteador: idénticos, posibles duplicados y cantidad
+ * atípica. Es para mirar y dejar observaciones; las alertas se responden en Ventas.
+ */
+export default async function AlertasPedidosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ fecha?: string }>
+}) {
+  if (IS_MISIONES) redirect("/indicadores")
+  const { fecha: f } = await searchParams
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(f ?? "") ? f! : hoyArg()
+  const res = await getAlertasPedidos(fecha)
+
+  return (
+    <div className="space-y-4">
+      <Link
+        href={`/planeamiento/priorizacion-entrega?fecha=${fecha}`}
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-slate-900 transition-colors"
+      >
+        <ArrowLeft className="h-4 w-4" /> Volver a Priorización de entrega
+      </Link>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+            <Copy className="h-6 w-6" /> Alertas de pedidos
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Posibles duplicados y cantidades fuera de lo normal, antes de rutear. Cada día queda registrado.
+          </p>
+        </div>
+        <FechaFueraRuta key={fecha} fecha={fecha} />
+      </div>
+      {"error" in res ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{res.error}</div>
+      ) : (
+        <AlertasPedidosClient key={fecha} data={res.data} />
+      )}
+    </div>
+  )
+}

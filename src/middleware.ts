@@ -89,6 +89,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/api/cloudfleet/cron-sync" ||
     pathname === "/api/vehiculos/flota-kpi-cron" ||
     pathname === "/api/fuera-ruta/cron-sync" ||
+    pathname === "/api/alertas-pedidos/cron-foto" ||
     pathname === "/api/vehiculos/cil-alertas" ||
     pathname === "/api/planeamiento/periodos-criticos/volumen/cron-sync" ||
     pathname === "/api/radar-rechazos/cron" ||

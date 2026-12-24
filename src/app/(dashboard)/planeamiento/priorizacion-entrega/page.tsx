@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react"
 import { redirect } from "next/navigation"
 import { getPriorizacionEntrega, getVrlMensual } from "@/actions/priorizacion-entrega"
 import { getFueraRuta } from "@/actions/fuera-ruta"
+import { getMarcasAlertas } from "@/actions/alertas-pedidos"
 import { IS_MISIONES } from "@/lib/empresa"
 import { FUERA_RUTA_CHESS_DESDE } from "@/lib/fuera-ruta/chess"
 import { PriorizacionClient, FueraRutaSolo } from "./priorizacion-client"
@@ -35,10 +36,11 @@ export default async function PriorizacionEntregaPage({
 
   // El acumulado mensual y el detalle completo del fuera de ruta viven en
   // ./fuera-de-ruta; acá el fuera de ruta del día sólo marca filas y el botón.
-  const [res, vrl, fueraRutaRes] = await Promise.all([
+  const [res, vrl, fueraRutaRes, alertas] = await Promise.all([
     getPriorizacionEntrega(fechaEntrega),
     getVrlMensual(13),
     getFueraRuta(fechaEntrega),
+    getMarcasAlertas(fechaEntrega),
   ])
   const vrlMeses = "error" in vrl ? [] : vrl.data
   const fueraRuta =
@@ -66,12 +68,14 @@ export default async function PriorizacionEntregaPage({
           error={res.error}
           fecha={fechaEntrega}
           nFueraRuta={fueraRuta.filas.length}
+          nAlertas={alertas.length}
         />
       ) : (
         <PriorizacionClient
           data={res.data}
           vrl={vrlMeses}
           fueraRuta={fueraRuta}
+          alertas={alertas}
         />
       )}
     </div>
