@@ -9,31 +9,25 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   crearObservacionAlerta, eliminarObservacionAlerta,
   type AlertaAtipico, type AlertaDuplicado, type AlertasPedidosDia, type ObservacionAlerta,
 } from "@/actions/alertas-pedidos"
 import {
-  EXCESO_MIN_BULTOS, MIN_COMPRAS, VECES_PROMEDIO, VENTANA_PROMEDIO_DIAS, type PedidoDetalle,
+  EXCESO_MIN_BULTOS, MIN_COMPRAS, VECES_PROMEDIO, VENTANA_PROMEDIO_DIAS, type LineaPedido,
 } from "@/lib/alertas-pedidos/reglas"
 
 const num = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 1 })
-const money = (n: number) => "$" + Math.round(n).toLocaleString("es-AR")
 const hora = (iso: string) =>
   new Date(iso).toLocaleString("es-AR", {
     day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
     timeZone: "America/Argentina/Buenos_Aires",
   })
-const ORIGEN: Record<string, string> = { BEES: "BEES", GESTION: "Gestión", PREVENTA: "Preventa" }
 const INICIAL_DOW = ["D", "L", "M", "X", "J", "V", "S"]
 
 export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
-  const identicos = data.duplicados.filter((a) => a.detalle.identicos)
-  const posibles = data.duplicados.filter((a) => !a.detalle.identicos)
-  const obsDe = (id: number | null) => data.observaciones.filter((o) => o.id_cliente === id)
-  const ctx = { fecha: data.fecha, editable: data.puede_editar }
-
   return (
     <div className="space-y-4">
       {data.aviso && (
@@ -43,75 +37,47 @@ export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
         <CardContent className="pt-4"><RegistroMes data={data} /></CardContent>
       </Card>
 
-      {!data.foto ? (
-        <p className="rounded-lg border border-slate-200 p-4 text-sm text-muted-foreground">
-          No hay foto de esta fecha: el dashboard de Ventas no tiene pedidos cargados para ese día.
-        </p>
-      ) : (
-        <>
-          <p className="text-sm text-slate-600">
-            {data.foto.pedidos} pedidos de {data.foto.clientes} clientes
-            {data.foto.leido_en && <> · leídos de Chess el {hora(data.foto.leido_en)}</>}
-          </p>
-          <Card>
-            <CardContent className="pt-4">
-              <Tabs defaultValue="duplicados">
-                <TabsList>
-                  <TabsTrigger value="duplicados">Idénticos y duplicados ({data.duplicados.length})</TabsTrigger>
-                  <TabsTrigger value="atipicos">Cantidad atípica ({data.atipicos.length})</TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="duplicados" className="space-y-5 pt-3">
-                  <Seccion
-                    titulo="Pedidos idénticos"
-                    ayuda="El cliente tiene dos pedidos con los mismos artículos y las mismas cantidades."
-                    vacio="No hay pedidos idénticos."
-                    n={identicos.length}
-                  >
-                    {identicos.map((a) => (
-                      <FilaDuplicado key={a.id} a={a} obs={obsDe(a.id_cliente)} {...ctx} />
-                    ))}
-                  </Seccion>
-                  <Seccion
-                    titulo="Posibles duplicados"
-                    ayuda="El cliente tiene dos o más pedidos para el mismo día y repite algún artículo."
-                    vacio="No hay posibles duplicados."
-                    n={posibles.length}
-                  >
-                    {posibles.map((a) => (
-                      <FilaDuplicado key={a.id} a={a} obs={obsDe(a.id_cliente)} {...ctx} />
-                    ))}
-                  </Seccion>
-                </TabsContent>
-
-                <TabsContent value="atipicos" className="space-y-3 pt-3">
-                  <Seccion
-                    titulo="Cantidad atípica"
-                    ayuda={`Compra ${VECES_PROMEDIO} veces o más su promedio de los últimos ${VENTANA_PROMEDIO_DIAS} días, con al menos ${EXCESO_MIN_BULTOS} bultos de más; o Ventas marcó algún artículo.`}
-                    vacio="No hay cantidades atípicas."
-                    n={data.atipicos.length}
-                  >
-                    {data.atipicos.map((a) => (
-                      <FilaAtipico key={a.id} a={a} obs={obsDe(a.id_cliente)} {...ctx} />
-                    ))}
-                  </Seccion>
-                  {data.foto.sin_historia > 0 && (
-                    <p className="text-xs text-muted-foreground">
-                      {data.foto.sin_historia} clientes tienen menos de {MIN_COMPRAS} compras en {VENTANA_PROMEDIO_DIAS} días:
-                      no se comparan con su promedio.
-                    </p>
-                  )}
-                </TabsContent>
-              </Tabs>
-            </CardContent>
-          </Card>
-        </>
-      )}
+      <Card>
+        <CardContent className="space-y-3 pt-4">
+          {!data.foto ? (
+            <p className="text-sm text-muted-foreground">
+              No hay foto de esta fecha: el dashboard de Ventas no tiene pedidos cargados para ese día.
+            </p>
+          ) : (
+            <Tabs defaultValue="duplicados">
+              <TabsList>
+                <TabsTrigger value="duplicados">Duplicados ({data.duplicados.length})</TabsTrigger>
+                <TabsTrigger value="atipicos">Cantidad atípica ({data.atipicos.length})</TabsTrigger>
+              </TabsList>
+              <TabsContent value="duplicados" className="space-y-2 pt-2">
+                <p className="text-xs text-muted-foreground">
+                  Clientes con dos o más pedidos para el mismo día que repiten algún artículo. Se muestra sólo lo repetido.
+                </p>
+                <TablaDuplicados alertas={data.duplicados} />
+              </TabsContent>
+              <TabsContent value="atipicos" className="space-y-2 pt-2">
+                <p className="text-xs text-muted-foreground">
+                  Piden {VECES_PROMEDIO} veces o más su promedio de {VENTANA_PROMEDIO_DIAS} días, con al menos{" "}
+                  {EXCESO_MIN_BULTOS} bultos de más; o Ventas marcó algún artículo.
+                  {data.foto.sin_historia > 0 &&
+                    ` ${data.foto.sin_historia} clientes con menos de ${MIN_COMPRAS} compras no se comparan con su promedio.`}
+                </p>
+                <TablaAtipicos alertas={data.atipicos} />
+              </TabsContent>
+            </Tabs>
+          )}
+          {data.foto?.leido_en && (
+            <p className="text-xs text-muted-foreground">Pedidos leídos de Chess el {hora(data.foto.leido_en)}.</p>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardContent className="space-y-2 pt-4">
-          <h2 className="text-sm font-semibold text-slate-900">Observación general del día</h2>
-          <Observaciones obs={obsDe(null)} idCliente={null} {...ctx} />
+          <h2 className="text-sm font-semibold text-slate-900">
+            Cómo se resolvieron las alertas del {data.fecha.split("-").reverse().join("/")}
+          </h2>
+          <Observaciones obs={data.observaciones} fecha={data.fecha} editable={data.puede_editar} />
         </CardContent>
       </Card>
     </div>
@@ -180,125 +146,120 @@ function RegistroMes({ data }: { data: AlertasPedidosDia }) {
   )
 }
 
-function Seccion({
-  titulo, ayuda, vacio, n, children,
+function CeldaCliente({ a }: { a: AlertaDuplicado | AlertaAtipico }) {
+  return (
+    <TableCell className="align-top">
+      <div className="font-medium text-slate-900">{a.cliente ?? "Cliente"}</div>
+      <div className="text-xs text-muted-foreground">
+        #{a.id_cliente}{a.vendedor ? ` · ${a.vendedor}` : ""}
+      </div>
+      {!a.vigente && (
+        <Badge variant="outline" title="Apareció en una lectura anterior. Pudo anularse, corregirse, cambiar de fecha o facturarse.">
+          Ya no figura
+        </Badge>
+      )}
+    </TableCell>
+  )
+}
+
+const cantidad = (ls: LineaPedido[]) => {
+  const un = ls.reduce((s, l) => s + l.unidades, 0)
+  return `${num(ls.reduce((s, l) => s + l.bultos, 0))}${un > 0 ? ` + ${num(un)} un.` : ""}`
+}
+
+/** Un renglón por cliente: los artículos repetidos y cuánto lleva cada pedido. */
+function TablaDuplicados({ alertas }: { alertas: AlertaDuplicado[] }) {
+  if (alertas.length === 0) return <p className="text-sm text-muted-foreground">Sin pedidos duplicados.</p>
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Cliente</TableHead>
+          <TableHead>Artículo repetido y bultos en cada pedido</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {alertas.map((a) => (
+          <TableRow key={a.id} className={a.vigente ? "" : "opacity-60"}>
+            <CeldaCliente a={a} />
+            <TableCell className="space-y-1 whitespace-normal align-top">
+              {a.detalle.repetidos.map((art) => {
+                const enPedidos = a.detalle.pedidos
+                  .map((p) => ({ p, lineas: p.lineas.filter((l) => l.id_articulo === art) }))
+                  .filter((x) => x.lineas.length > 0)
+                return (
+                  <div key={art}>
+                    <span className="text-slate-800">{enPedidos[0]?.lineas[0].articulo}</span>
+                    <span className="block text-xs tabular-nums text-muted-foreground">
+                      {enPedidos.map((x) => `${x.p.id_pedido}: ${cantidad(x.lineas)}`).join("  ·  ")}
+                    </span>
+                  </div>
+                )
+              })}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+function TablaAtipicos({ alertas }: { alertas: AlertaAtipico[] }) {
+  if (alertas.length === 0) return <p className="text-sm text-muted-foreground">Sin cantidades atípicas.</p>
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Cliente</TableHead>
+          <TableHead className="text-right">Pide (bultos)</TableHead>
+          <TableHead className="text-right">Promedio</TableHead>
+          <TableHead className="text-right">Máximo</TableHead>
+          <TableHead>Alerta</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {alertas.map((a) => {
+          const { historia: h, bultos_chess, supera_promedio, lineas_ventas, pedidos } = a.detalle
+          const lineas = pedidos.flatMap((p) => p.lineas)
+          return (
+            <TableRow key={a.id} className={a.vigente ? "" : "opacity-60"}>
+              <CeldaCliente a={a} />
+              <TableCell className="text-right align-top font-semibold tabular-nums">{num(bultos_chess)}</TableCell>
+              <TableCell className="text-right align-top tabular-nums">{h ? num(h.promedio) : "—"}</TableCell>
+              <TableCell className="text-right align-top tabular-nums">{h ? num(h.maximo) : "—"}</TableCell>
+              <TableCell className="space-y-1 whitespace-normal align-top">
+                {supera_promedio && h && (
+                  <div className="font-medium text-red-700">{num(bultos_chess / h.promedio)} veces su promedio</div>
+                )}
+                {lineas_ventas.map((art) => {
+                  const ls = lineas.filter((l) => l.id_articulo === art)
+                  return (
+                    <div key={art} className="text-amber-800">
+                      Marcado por Ventas: {ls[0]?.articulo ?? `artículo ${art}`}, {cantidad(ls)}
+                    </div>
+                  )
+                })}
+              </TableCell>
+            </TableRow>
+          )
+        })}
+      </TableBody>
+    </Table>
+  )
+}
+
+function Observaciones({
+  obs, fecha, editable,
 }: {
-  titulo: string; ayuda: string; vacio: string; n: number; children: React.ReactNode
+  obs: ObservacionAlerta[]; fecha: string; editable: boolean
 }) {
-  return (
-    <section className="space-y-2">
-      <div>
-        <h2 className="text-sm font-semibold text-slate-900">{titulo} ({n})</h2>
-        <p className="text-xs text-muted-foreground">{ayuda}</p>
-      </div>
-      {n === 0 ? <p className="text-sm text-muted-foreground">{vacio}</p> : <div className="space-y-3">{children}</div>}
-    </section>
-  )
-}
-
-interface FilaProps { obs: ObservacionAlerta[]; fecha: string; editable: boolean }
-
-function Encabezado({ a, children }: { a: AlertaDuplicado | AlertaAtipico; children?: React.ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium text-slate-900">{a.cliente ?? "Cliente"}</span>
-        <span className="text-xs text-muted-foreground">
-          {a.id_cliente}{a.vendedor ? ` · ${a.vendedor}` : ""}
-        </span>
-        {children}
-        {!a.vigente && (
-          <Badge variant="outline" title="Apareció en una lectura anterior. Pudo anularse, corregirse, cambiar de fecha o facturarse.">
-            Ya no figura
-          </Badge>
-        )}
-      </div>
-      <span className="text-sm tabular-nums text-slate-700">{num(a.bultos)} bultos · {money(a.importe)}</span>
-    </div>
-  )
-}
-
-function FilaDuplicado({ a, ...r }: { a: AlertaDuplicado } & FilaProps) {
-  return (
-    <div className={`space-y-2 rounded-lg border border-slate-200 p-3 ${a.vigente ? "" : "opacity-70"}`}>
-      <Encabezado a={a} />
-      <Pedidos pedidos={a.detalle.pedidos} resaltar={a.detalle.repetidos} etiqueta="repetido" />
-      <Observaciones idCliente={a.id_cliente} {...r} />
-    </div>
-  )
-}
-
-function FilaAtipico({ a, ...r }: { a: AlertaAtipico } & FilaProps) {
-  const h = a.detalle.historia
-  return (
-    <div className={`space-y-2 rounded-lg border border-slate-200 p-3 ${a.vigente ? "" : "opacity-70"}`}>
-      <Encabezado a={a}>
-        {a.detalle.supera_promedio && h && (
-          <Badge className="border-0 bg-red-100 text-red-800">
-            {num(a.detalle.bultos_chess / h.promedio)} veces su promedio
-          </Badge>
-        )}
-        {a.detalle.lineas_ventas.length > 0 && (
-          <Badge className="border-0 bg-amber-100 text-amber-800">Marcado por Ventas</Badge>
-        )}
-      </Encabezado>
-      <p className="text-sm text-slate-600">
-        {h ? (
-          <>
-            Pide {num(a.detalle.bultos_chess)} bultos por Chess. Compra en promedio {num(h.promedio)} por vez;
-            su máximo fue {num(h.maximo)} ({h.compras} compras en {VENTANA_PROMEDIO_DIAS} días).
-          </>
-        ) : (
-          <>Sin compras suficientes en {VENTANA_PROMEDIO_DIAS} días para calcular su promedio.</>
-        )}
-      </p>
-      <Pedidos pedidos={a.detalle.pedidos} resaltar={a.detalle.lineas_ventas} etiqueta="marcado por Ventas" />
-      <Observaciones idCliente={a.id_cliente} {...r} />
-    </div>
-  )
-}
-
-/** Los pedidos del cliente lado a lado, con los artículos de la alerta resaltados. */
-function Pedidos({ pedidos, resaltar, etiqueta }: { pedidos: PedidoDetalle[]; resaltar: number[]; etiqueta: string }) {
-  const marcados = new Set(resaltar)
-  return (
-    <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-      {pedidos.map((p) => (
-        <div key={p.id_pedido} className="rounded border border-slate-100 bg-slate-50 p-2 text-xs">
-          <div className="mb-1 flex justify-between gap-2 font-medium text-slate-700">
-            <span>{p.id_pedido} · {ORIGEN[p.origen] ?? p.origen}</span>
-            <span className="whitespace-nowrap tabular-nums">{num(p.bultos)} bultos</span>
-          </div>
-          <ul className="max-h-48 space-y-0.5 overflow-y-auto">
-            {[...p.lineas]
-              .sort((a, b) => Number(marcados.has(b.id_articulo)) - Number(marcados.has(a.id_articulo)) || b.bultos - a.bultos)
-              .map((l, i) => (
-                <li
-                  key={`${l.id_articulo}-${i}`}
-                  title={marcados.has(l.id_articulo) ? etiqueta : undefined}
-                  className={`flex justify-between gap-2 rounded px-1 ${marcados.has(l.id_articulo) ? "bg-amber-100 font-medium text-amber-950" : "text-slate-600"}`}
-                >
-                  <span>{l.articulo}</span>
-                  <span className="whitespace-nowrap tabular-nums">
-                    {num(l.bultos)}{l.unidades > 0 ? ` + ${num(l.unidades)} un.` : ""}
-                  </span>
-                </li>
-              ))}
-          </ul>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function Observaciones({ obs, idCliente, fecha, editable }: FilaProps & { idCliente: number | null }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [texto, setTexto] = useState("")
 
   function guardar() {
     start(async () => {
-      const r = await crearObservacionAlerta({ fecha, id_cliente: idCliente, texto })
+      const r = await crearObservacionAlerta({ fecha, texto })
       if ("error" in r) return void toast.error(r.error)
       setTexto("")
       toast.success("Observación guardada")
@@ -338,7 +299,7 @@ function Observaciones({ obs, idCliente, fecha, editable }: FilaProps & { idClie
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             maxLength={2000}
-            placeholder="Dejar una observación"
+            placeholder="Qué se hizo con las alertas de este día"
             aria-label="Observación"
             className="h-8"
           />

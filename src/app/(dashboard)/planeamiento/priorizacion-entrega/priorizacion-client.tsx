@@ -1115,7 +1115,7 @@ function Fila({
               >
                 <Badge className="h-4 border-0 bg-red-100 px-1 text-[10px] font-semibold text-red-800">
                   {[
-                    alerta.identicos ? "Pedido idéntico" : alerta.duplicado ? "Posible duplicado" : null,
+                    alerta.duplicado ? "Posible duplicado" : null,
                     alerta.atipico ? "Cantidad atípica" : null,
                   ].filter(Boolean).join(" · ")}
                 </Badge>

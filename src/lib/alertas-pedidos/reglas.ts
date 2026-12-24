@@ -3,8 +3,8 @@
  *
  * - DUPLICADO: el mismo cliente tiene 2+ pedidos para la misma fecha de entrega que
  *   repiten algún artículo. Es la regla del control de Ventas (contrastada el
- *   24/12/2026 con los duplicados que respondieron: cubre 174 de 205; no se verificó
- *   el resto uno por uno). `identicos` = además hay dos con los mismos artículos y cantidades.
+ *   24/12/2026 con los duplicados que respondieron: cubre 174 de 205). Idénticos y
+ *   posibles van juntos, sin distinguir (Sebastián, 24/12/2026).
  * - ATÍPICO, por dos caminos que se muestran por separado:
  *   · `lineas_ventas`: líneas que el dashboard de Ventas ya marcó como atípicas. La
  *     fórmula es de ellos; acá sólo se lee la marca.
@@ -52,7 +52,6 @@ export interface PedidoDetalle {
 }
 
 export interface DetalleDuplicado {
-  identicos: boolean
   /** Artículos que están en más de un pedido. */
   repetidos: number[]
   pedidos: PedidoDetalle[]
@@ -84,9 +83,6 @@ export type AlertaCalculada =
 export const esPedidoReal = (p: PedidoDashboard) => p.origen !== "PRESUPUESTO"
 
 const sumaBultos = (lineas: LineaPedido[]) => lineas.reduce((a, l) => a + l.bultos, 0)
-
-const firma = (p: PedidoDashboard) =>
-  p.lineas.map((l) => `${l.id_articulo}:${l.bultos}:${l.unidades}`).sort().join("|")
 
 export function agruparPorCliente(pedidos: PedidoDashboard[]): Map<number, PedidoDashboard[]> {
   const m = new Map<number, PedidoDashboard[]>()
@@ -134,11 +130,10 @@ export function calcularAlertas(
       }
       const repetidos = [...veces].filter(([, n]) => n > 1).map(([a]) => a)
       if (repetidos.length > 0) {
-        const firmas = grupo.filter((p) => p.lineas.length > 0).map(firma)
         alertas.push({
           ...base,
           tipo: "duplicado",
-          detalle: { identicos: new Set(firmas).size < firmas.length, repetidos, pedidos: detallePedidos },
+          detalle: { repetidos, pedidos: detallePedidos },
         })
       }
     }

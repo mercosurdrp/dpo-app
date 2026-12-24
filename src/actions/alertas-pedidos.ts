@@ -31,7 +31,6 @@ export type AlertaAtipico = AlertaComun & { detalle: DetalleAtipico }
 
 export interface ObservacionAlerta {
   id: string
-  id_cliente: number | null
   texto: string
   autor_nombre: string | null
   created_at: string
@@ -97,7 +96,7 @@ export async function getAlertasPedidos(fecha: string): Promise<Result<AlertasPe
       .select("id, tipo, id_cliente, cliente, vendedor, bultos, importe, detalle, vigente, primera_vez")
       .eq("fecha_entrega", fecha),
     supabase.from("pedidos_alertas_observaciones")
-      .select("id, id_cliente, texto, created_at, autor:profiles!pedidos_alertas_observaciones_created_by_fkey(nombre)")
+      .select("id, texto, created_at, autor:profiles!pedidos_alertas_observaciones_created_by_fkey(nombre)")
       .eq("fecha_entrega", fecha).order("created_at"),
     supabase.from("pedidos_alertas_dias").select("fecha_entrega")
       .gte("fecha_entrega", desde).lte("fecha_entrega", hasta),
@@ -148,7 +147,7 @@ export async function getAlertasPedidos(fecha: string): Promise<Result<AlertasPe
       observaciones: (obs.data ?? []).map((o) => {
         const autor = o.autor as { nombre: string } | { nombre: string }[] | null
         return {
-          id: o.id, id_cliente: o.id_cliente, texto: o.texto, created_at: o.created_at,
+          id: o.id, texto: o.texto, created_at: o.created_at,
           autor_nombre: (Array.isArray(autor) ? autor[0]?.nombre : autor?.nombre) ?? null,
         }
       }),
@@ -162,7 +161,6 @@ export async function getAlertasPedidos(fecha: string): Promise<Result<AlertasPe
 /** Marcas para la lista de Priorización: qué clientes de la fecha tienen alerta vigente. */
 export interface MarcaAlerta {
   id_cliente: number
-  identicos: boolean
   duplicado: boolean
   atipico: boolean
 }
@@ -174,15 +172,13 @@ export async function getMarcasAlertas(fecha: string): Promise<MarcaAlerta[]> {
   const supabase = await createClient()
   await asegurarFoto(supabase, fecha)
   const { data } = await supabase
-    .from("pedidos_alertas").select("id_cliente, tipo, identicos:detalle->identicos")
+    .from("pedidos_alertas").select("id_cliente, tipo")
     .eq("fecha_entrega", fecha).eq("vigente", true)
   const m = new Map<number, MarcaAlerta>()
   for (const a of data ?? []) {
-    const x = m.get(a.id_cliente) ?? { id_cliente: a.id_cliente, identicos: false, duplicado: false, atipico: false }
-    if (a.tipo === "duplicado") {
-      x.duplicado = true
-      x.identicos = (a.identicos as unknown) === true
-    } else x.atipico = true
+    const x = m.get(a.id_cliente) ?? { id_cliente: a.id_cliente, duplicado: false, atipico: false }
+    if (a.tipo === "duplicado") x.duplicado = true
+    else x.atipico = true
     m.set(a.id_cliente, x)
   }
   return [...m.values()]
@@ -190,7 +186,6 @@ export async function getMarcasAlertas(fecha: string): Promise<MarcaAlerta[]> {
 
 export async function crearObservacionAlerta(input: {
   fecha: string
-  id_cliente: number | null
   texto: string
 }): Promise<{ ok: true } | { error: string }> {
   const profile = await requireAuth()
@@ -200,7 +195,7 @@ export async function crearObservacionAlerta(input: {
   if (!texto) return { error: "Escribí la observación." }
   const supabase = await createClient()
   const { error } = await supabase.from("pedidos_alertas_observaciones").insert({
-    fecha_entrega: input.fecha, id_cliente: input.id_cliente, texto, created_by: profile.id,
+    fecha_entrega: input.fecha, texto, created_by: profile.id,
   })
   if (error) return { error: error.message }
   revalidatePath(PATH)

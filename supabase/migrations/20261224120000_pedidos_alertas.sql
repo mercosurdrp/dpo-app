@@ -2,9 +2,9 @@
 -- Alertas de pedidos (Priorización de entrega) — 24/12/2026
 --
 -- Segunda red para el ruteador, además del control que hace Ventas en su
--- dashboard: pedidos idénticos, posibles duplicados y cantidad atípica.
--- Queda FOTO por fecha de entrega (también de los días sin alertas) y se pueden
--- dejar observaciones. Las alertas no se responden.
+-- dashboard: pedidos duplicados y cantidad atípica.
+-- Queda FOTO por fecha de entrega (también de los días sin alertas). Las alertas no
+-- se responden una por una: la observación del DÍA asienta cómo se resolvieron.
 --
 -- Las fotos las escribe el servidor (service role); los usuarios sólo leen.
 -- Idempotente.
@@ -42,8 +42,6 @@ CREATE TABLE IF NOT EXISTS pedidos_alertas (
 CREATE TABLE IF NOT EXISTS pedidos_alertas_observaciones (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   fecha_entrega date NOT NULL,
-  -- null = observación general del día
-  id_cliente integer,
   texto text NOT NULL,
   created_by uuid REFERENCES profiles(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now()

@@ -10,8 +10,8 @@ import { AlertasPedidosClient } from "./alertas-client"
 export const dynamic = "force-dynamic"
 
 /**
- * Alertas de pedidos para el ruteador: idénticos, posibles duplicados y cantidad
- * atípica. Es para mirar y dejar observaciones; las alertas se responden en Ventas.
+ * Alertas de pedidos para el ruteador: duplicados y cantidad atípica. Muestra sólo lo
+ * que dispara cada alerta; la observación del día asienta cómo se resolvieron.
  */
 export default async function AlertasPedidosPage({
   searchParams,
