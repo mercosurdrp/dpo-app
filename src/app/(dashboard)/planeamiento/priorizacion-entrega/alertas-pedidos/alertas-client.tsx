@@ -16,7 +16,7 @@ import {
   type AlertaAtipico, type AlertaDuplicado, type AlertasPedidosDia, type ObservacionAlerta,
 } from "@/actions/alertas-pedidos"
 import {
-  EXCESO_MIN_BULTOS, MIN_COMPRAS, VECES_PROMEDIO, VENTANA_PROMEDIO_DIAS, type LineaPedido,
+  EXCESO_MIN_BULTOS, MIN_COMPRAS, TOLERANCIA_DUPLICADO, VECES_PROMEDIO, VENTANA_PROMEDIO_DIAS, type LineaPedido,
 } from "@/lib/alertas-pedidos/reglas"
 
 const num = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 1 })
@@ -51,7 +51,8 @@ export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
               </TabsList>
               <TabsContent value="duplicados" className="space-y-2 pt-2">
                 <p className="text-xs text-muted-foreground">
-                  Clientes con dos o más pedidos para el mismo día que repiten algún artículo. Se muestra sólo lo repetido.
+                  Clientes con dos o más pedidos para el mismo día que repiten algún artículo en cantidad similar (hasta{" "}
+                  {TOLERANCIA_DUPLICADO * 100} % de diferencia). Se muestra sólo lo repetido.
                 </p>
                 <TablaDuplicados alertas={data.duplicados} />
               </TabsContent>
