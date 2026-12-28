@@ -8,6 +8,9 @@ import { MessageSquare, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -20,6 +23,7 @@ import {
 } from "@/lib/alertas-pedidos/reglas"
 
 const num = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 1 })
+const pesos = (n: number) => `$ ${n.toLocaleString("es-AR", { maximumFractionDigits: 0 })}`
 const hora = (iso: string) =>
   new Date(iso).toLocaleString("es-AR", {
     day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
@@ -27,7 +31,10 @@ const hora = (iso: string) =>
   })
 const INICIAL_DOW = ["D", "L", "M", "X", "J", "V", "S"]
 
+type Alerta = AlertaDuplicado | AlertaAtipico
+
 export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
+  const [abierta, setAbierta] = useState<Alerta | null>(null)
   return (
     <div className="space-y-4">
       {data.aviso && (
@@ -52,18 +59,19 @@ export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
               <TabsContent value="duplicados" className="space-y-2 pt-2">
                 <p className="text-xs text-muted-foreground">
                   Clientes con dos o más pedidos para el mismo día que repiten algún artículo en cantidad similar (hasta{" "}
-                  {TOLERANCIA_DUPLICADO * 100} % de diferencia). Se muestra sólo lo repetido.
+                  {TOLERANCIA_DUPLICADO * 100} % de diferencia). Se muestra sólo lo repetido; tocá un cliente para ver los pedidos completos.
                 </p>
-                <TablaDuplicados alertas={data.duplicados} />
+                <TablaDuplicados alertas={data.duplicados} onAbrir={setAbierta} />
               </TabsContent>
               <TabsContent value="atipicos" className="space-y-2 pt-2">
                 <p className="text-xs text-muted-foreground">
                   Piden {VECES_PROMEDIO} veces o más su promedio de {VENTANA_PROMEDIO_DIAS} días, con al menos{" "}
                   {EXCESO_MIN_BULTOS} bultos de más; o Ventas marcó algún artículo.
                   {data.foto.sin_historia > 0 &&
-                    ` ${data.foto.sin_historia} clientes con menos de ${MIN_COMPRAS} compras no se comparan con su promedio.`}
+                    ` ${data.foto.sin_historia} clientes con menos de ${MIN_COMPRAS} compras no se comparan con su promedio.`}{" "}
+                  Tocá un cliente para ver el pedido completo.
                 </p>
-                <TablaAtipicos alertas={data.atipicos} />
+                <TablaAtipicos alertas={data.atipicos} onAbrir={setAbierta} />
               </TabsContent>
             </Tabs>
           )}
@@ -81,6 +89,7 @@ export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
           <Observaciones obs={data.observaciones} fecha={data.fecha} editable={data.puede_editar} />
         </CardContent>
       </Card>
+      {abierta && <PedidosDialog a={abierta} onCerrar={() => setAbierta(null)} />}
     </div>
   )
 }
@@ -147,10 +156,13 @@ function RegistroMes({ data }: { data: AlertasPedidosDia }) {
   )
 }
 
-function CeldaCliente({ a }: { a: AlertaDuplicado | AlertaAtipico }) {
+/** El click lo atiende la fila; el botón está para poder abrirla con el teclado. */
+function CeldaCliente({ a }: { a: Alerta }) {
   return (
     <TableCell className="align-top">
-      <div className="font-medium text-slate-900">{a.cliente ?? "Cliente"}</div>
+      <button type="button" className="text-left font-medium text-slate-900 underline-offset-2 hover:underline">
+        {a.cliente ?? "Cliente"}
+      </button>
       <div className="text-xs text-muted-foreground">
         #{a.id_cliente}{a.vendedor ? ` · ${a.vendedor}` : ""}
       </div>
@@ -164,12 +176,103 @@ function CeldaCliente({ a }: { a: AlertaDuplicado | AlertaAtipico }) {
 }
 
 const cantidad = (ls: LineaPedido[]) => {
+  const b = ls.reduce((s, l) => s + l.bultos, 0)
   const un = ls.reduce((s, l) => s + l.unidades, 0)
-  return `${num(ls.reduce((s, l) => s + l.bultos, 0))}${un > 0 ? ` + ${num(un)} un.` : ""}`
+  if (un > 0) return b > 0 ? `${num(b)} + ${num(un)} un.` : `${num(un)} un.`
+  return num(b)
+}
+
+/** Los pedidos completos del cliente, uno por columna. Arriba, lo que disparó la alerta. */
+function PedidosDialog({ a, onCerrar }: { a: Alerta; onCerrar: () => void }) {
+  const { pedidos } = a.detalle
+  const marcados = new Set("repetidos" in a.detalle ? a.detalle.repetidos : a.detalle.lineas_ventas)
+  const historia = "historia" in a.detalle ? a.detalle.historia : null
+  const filas = [...new Set(pedidos.flatMap((p) => p.lineas.map((l) => l.id_articulo)))]
+    .map((art) => {
+      const porPedido = pedidos.map((p) => p.lineas.filter((l) => l.id_articulo === art))
+      const lineas = porPedido.flat()
+      return {
+        art,
+        articulo: lineas[0].articulo,
+        porPedido,
+        lineas,
+        marcado: marcados.has(art),
+        enPedidos: porPedido.filter((ls) => ls.length > 0).length,
+        bultos: lineas.reduce((s, l) => s + l.bultos, 0),
+      }
+    })
+    .sort((x, y) =>
+      Number(y.marcado) - Number(x.marcado) || y.enPedidos - x.enPedidos || y.bultos - x.bultos)
+  const varios = pedidos.length > 1
+  const celda = "px-3 py-1.5 text-right whitespace-nowrap tabular-nums"
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onCerrar()}>
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-4xl">
+        <DialogHeader className="pr-16">
+          <DialogTitle>{a.cliente ?? "Cliente"}</DialogTitle>
+          <DialogDescription>
+            #{a.id_cliente}{a.vendedor ? ` · ${a.vendedor}` : ""}
+            {historia &&
+              ` · Compra ${num(historia.promedio)} bultos en promedio, ${num(historia.maximo)} como máximo (${VENTANA_PROMEDIO_DIAS} días)`}
+          </DialogDescription>
+        </DialogHeader>
+        {marcados.size > 0 && (
+          <p className="text-xs text-muted-foreground">
+            <span className="mr-1.5 inline-block size-3 rounded-sm bg-amber-100 align-[-2px] ring-1 ring-amber-300" />
+            {"repetidos" in a.detalle ? "Repetido en cantidad similar" : "Marcado por Ventas"}
+          </p>
+        )}
+        <div className="max-h-[65dvh] overflow-auto rounded-lg border border-slate-200">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 z-20 bg-slate-50 text-xs text-slate-600">
+              <tr>
+                <th className="sticky left-0 bg-slate-50 px-3 py-2 text-left align-bottom font-medium">Artículo (bultos)</th>
+                {pedidos.map((p) => (
+                  <th key={p.id_pedido} className={`${celda} align-bottom font-semibold text-slate-900`}>
+                    {p.id_pedido}
+                    <span className="block text-[11px] font-normal text-muted-foreground">{p.origen}</span>
+                  </th>
+                ))}
+                {varios && <th className={`${celda} align-bottom font-medium`}>Total</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((f) => (
+                <tr key={f.art} className={`border-t border-slate-100 ${f.marcado ? "bg-amber-100 font-medium" : "bg-white"}`}>
+                  <th className={`sticky left-0 z-10 min-w-40 bg-inherit px-3 py-1.5 text-left text-slate-800 ${f.marcado ? "font-medium" : "font-normal"}`}>
+                    {f.articulo}
+                  </th>
+                  {f.porPedido.map((ls, i) => (
+                    <td key={pedidos[i].id_pedido} className={`${celda} ${ls.length ? "" : "text-slate-300"}`}>
+                      {ls.length ? cantidad(ls) : "—"}
+                    </td>
+                  ))}
+                  {varios && <td className={`${celda} text-slate-500`}>{cantidad(f.lineas)}</td>}
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="sticky bottom-0 z-20 bg-slate-50 font-semibold">
+              <tr className="border-t border-slate-200">
+                <th className="sticky left-0 bg-slate-50 px-3 py-1.5 text-left">Total</th>
+                {pedidos.map((p) => <td key={p.id_pedido} className={celda}>{cantidad(p.lineas)}</td>)}
+                {varios && <td className={celda}>{cantidad(pedidos.flatMap((p) => p.lineas))}</td>}
+              </tr>
+              <tr>
+                <th className="sticky left-0 bg-slate-50 px-3 py-1.5 text-left">Importe sin impuestos</th>
+                {pedidos.map((p) => <td key={p.id_pedido} className={celda}>{pesos(p.importe)}</td>)}
+                {varios && <td className={celda}>{pesos(a.importe)}</td>}
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 /** Un renglón por cliente: los artículos repetidos y cuánto lleva cada pedido. */
-function TablaDuplicados({ alertas }: { alertas: AlertaDuplicado[] }) {
+function TablaDuplicados({ alertas, onAbrir }: { alertas: AlertaDuplicado[]; onAbrir: (a: Alerta) => void }) {
   if (alertas.length === 0) return <p className="text-sm text-muted-foreground">Sin pedidos duplicados.</p>
   return (
     <Table>
@@ -181,7 +284,7 @@ function TablaDuplicados({ alertas }: { alertas: AlertaDuplicado[] }) {
       </TableHeader>
       <TableBody>
         {alertas.map((a) => (
-          <TableRow key={a.id} className={a.vigente ? "" : "opacity-60"}>
+          <TableRow key={a.id} onClick={() => onAbrir(a)} className={`cursor-pointer ${a.vigente ? "" : "opacity-60"}`}>
             <CeldaCliente a={a} />
             <TableCell className="space-y-1 whitespace-normal align-top">
               {a.detalle.repetidos.map((art) => {
@@ -205,7 +308,7 @@ function TablaDuplicados({ alertas }: { alertas: AlertaDuplicado[] }) {
   )
 }
 
-function TablaAtipicos({ alertas }: { alertas: AlertaAtipico[] }) {
+function TablaAtipicos({ alertas, onAbrir }: { alertas: AlertaAtipico[]; onAbrir: (a: Alerta) => void }) {
   if (alertas.length === 0) return <p className="text-sm text-muted-foreground">Sin cantidades atípicas.</p>
   return (
     <Table>
@@ -223,7 +326,7 @@ function TablaAtipicos({ alertas }: { alertas: AlertaAtipico[] }) {
           const { historia: h, bultos_chess, supera_promedio, lineas_ventas, pedidos } = a.detalle
           const lineas = pedidos.flatMap((p) => p.lineas)
           return (
-            <TableRow key={a.id} className={a.vigente ? "" : "opacity-60"}>
+            <TableRow key={a.id} onClick={() => onAbrir(a)} className={`cursor-pointer ${a.vigente ? "" : "opacity-60"}`}>
               <CeldaCliente a={a} />
               <TableCell className="text-right align-top font-semibold tabular-nums">{num(bultos_chess)}</TableCell>
               <TableCell className="text-right align-top tabular-nums">{h ? num(h.promedio) : "—"}</TableCell>
