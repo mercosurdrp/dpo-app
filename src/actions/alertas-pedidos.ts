@@ -4,8 +4,6 @@ import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
 import { IS_MISIONES } from "@/lib/empresa"
-import { hoyArg } from "@/lib/fuera-ruta/sync-chess"
-import { guardarFoto } from "@/lib/alertas-pedidos/foto"
 import type { DetalleAtipico, DetalleDuplicado } from "@/lib/alertas-pedidos/reglas"
 
 type Result<T> = { data: T } | { error: string }
@@ -13,8 +11,6 @@ type Result<T> = { data: T } | { error: string }
 const PATH = "/planeamiento/priorizacion-entrega/alertas-pedidos"
 const EDITORES = ["admin", "supervisor", "admin_rrhh"]
 const ES_FECHA = /^\d{4}-\d{2}-\d{2}$/
-/** Si la foto tiene más que esto, abrir la página la renueva. */
-const FOTO_VENCE_MS = 10 * 60_000
 
 interface AlertaComun {
   id: string
@@ -52,36 +48,15 @@ export interface AlertasPedidosDia {
   observaciones: ObservacionAlerta[]
   mes: DiaAlertas[]
   puede_editar: boolean
-  aviso: string | null
 }
 
-/** Renueva la foto si corresponde. Una fecha pasada ya fotografiada no se toca nunca. */
-async function asegurarFoto(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  fecha: string,
-): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("pedidos_alertas_dias").select("actualizado_en").eq("fecha_entrega", fecha).maybeSingle()
-  if (error) return `No se pudo leer la foto: ${error.message}`
-  if (data) {
-    if (fecha < hoyArg()) return null
-    if (Date.now() - new Date(data.actualizado_en as string).getTime() < FOTO_VENCE_MS) return null
-  }
-  try {
-    await guardarFoto(fecha)
-    return null
-  } catch (e) {
-    return `No se pudo actualizar desde el dashboard de Ventas: ${e instanceof Error ? e.message : String(e)}`
-  }
-}
-
+/** Sólo lee la foto guardada: la saca el cron, abrir la página no consulta la base de Ventas. */
 export async function getAlertasPedidos(fecha: string): Promise<Result<AlertasPedidosDia>> {
   const profile = await requireAuth()
   if (IS_MISIONES) return { error: "Sólo disponible en Pampeana." }
   if (!ES_FECHA.test(fecha)) return { error: "Fecha inválida." }
 
   const supabase = await createClient()
-  const aviso = await asegurarFoto(supabase, fecha)
 
   const [y, m] = fecha.split("-").map(Number)
   const ym = fecha.slice(0, 7)
@@ -153,7 +128,6 @@ export async function getAlertasPedidos(fecha: string): Promise<Result<AlertasPe
       }),
       mes,
       puede_editar: EDITORES.includes(profile.role),
-      aviso,
     },
   }
 }
@@ -170,7 +144,6 @@ export async function getMarcasAlertas(fecha: string): Promise<MarcaAlerta[]> {
   await requireAuth()
   if (IS_MISIONES || !ES_FECHA.test(fecha)) return []
   const supabase = await createClient()
-  await asegurarFoto(supabase, fecha)
   const { data } = await supabase
     .from("pedidos_alertas").select("id_cliente, tipo")
     .eq("fecha_entrega", fecha).eq("vigente", true)

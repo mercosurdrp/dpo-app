@@ -29,6 +29,8 @@ const hora = (iso: string) =>
     day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
     timeZone: "America/Argentina/Buenos_Aires",
   })
+/** Los del cron (`vercel.json`). */
+const HORARIOS_FOTO = "La foto se saca a las 7:50, 11:50, 15:50 y 18:50."
 const INICIAL_DOW = ["D", "L", "M", "X", "J", "V", "S"]
 
 type Alerta = AlertaDuplicado | AlertaAtipico
@@ -37,9 +39,6 @@ export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
   const [abierta, setAbierta] = useState<Alerta | null>(null)
   return (
     <div className="space-y-4">
-      {data.aviso && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{data.aviso}</div>
-      )}
       <Card>
         <CardContent className="pt-4"><RegistroMes data={data} /></CardContent>
       </Card>
@@ -48,7 +47,7 @@ export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
         <CardContent className="space-y-3 pt-4">
           {!data.foto ? (
             <p className="text-sm text-muted-foreground">
-              No hay foto de esta fecha: el dashboard de Ventas no tiene pedidos cargados para ese día.
+              No hay foto de esta fecha: no había pedidos cargados para ese día la última vez que se sacó. {HORARIOS_FOTO}
             </p>
           ) : (
             <Tabs defaultValue="duplicados">
@@ -76,7 +75,7 @@ export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
             </Tabs>
           )}
           {data.foto?.leido_en && (
-            <p className="text-xs text-muted-foreground">Pedidos leídos de Chess el {hora(data.foto.leido_en)}.</p>
+            <p className="text-xs text-muted-foreground">Pedidos leídos de Chess el {hora(data.foto.leido_en)}. {HORARIOS_FOTO}</p>
           )}
         </CardContent>
       </Card>
