@@ -46,6 +46,8 @@ import {
   RESULTADO_LABELS,
 } from "@/lib/constants"
 import { createClient } from "@/lib/supabase/client"
+import { MiFormacionCard } from "@/components/portal/mi-formacion-card"
+import type { MiFormacionData } from "@/actions/mi-formacion"
 import { checkInReunion } from "@/actions/reunion-preruta"
 import { marcarMiAsistencia, type MiAsistenciaReunionHoy } from "@/actions/reuniones"
 import type { Capacitacion, Asistencia } from "@/types/database"
@@ -61,6 +63,8 @@ interface Props {
   capacitaciones: (Capacitacion & { asistencia: Asistencia | null })[]
   nombre: string
   reunion: { marcado: boolean; hora_checkin: string | null; minutos: number | null }
+  /** Camión y rol del día (sólo Distribución de Pampeana; null = no corresponde). */
+  formacion?: MiFormacionData | null
   reunionWarehouse: MiAsistenciaReunionHoy | null
   reunionLogistica: MiAsistenciaReunionHoy | null
   dashboard: MiDashboardData | null
@@ -106,7 +110,7 @@ function MaterialLink({ url }: { url: string | null }) {
   )
 }
 
-export function MisCapacitacionesClient({ capacitaciones, nombre, reunion, reunionWarehouse, reunionLogistica, dashboard, entrega, sobrecargas, puedeVehiculos = false, puedeCil = false, mi5s = null }: Props) {
+export function MisCapacitacionesClient({ capacitaciones, nombre, reunion, formacion = null, reunionWarehouse, reunionLogistica, dashboard, entrega, sobrecargas, puedeVehiculos = false, puedeCil = false, mi5s = null }: Props) {
   const router = useRouter()
   const [reunionState, setReunionState] = useState(reunion)
   const [warehouseState, setWarehouseState] = useState(reunionWarehouse)
@@ -133,6 +137,8 @@ export function MisCapacitacionesClient({ capacitaciones, nombre, reunion, reuni
         hora_checkin: res.data.hora_checkin,
         minutos: res.data.minutos_fichaje_reunion,
       })
+      // Mientras tanto otro pudo haberlo anotado en su equipo.
+      router.refresh()
     } else {
       alert(res.error)
     }
@@ -222,6 +228,15 @@ export function MisCapacitacionesClient({ capacitaciones, nombre, reunion, reuni
             </div>
           </div>
         </Link>
+      )}
+
+      {/* La hora de la asistencia se guarda al tocar el botón; recién después se
+          pide el camión, para que elegirlo no estire el check-in del TML. */}
+      {formacion && (reunionState.marcado || logisticaState?.presente || formacion.miLugar) && (
+        <MiFormacionCard
+          key={formacion.miLugar ? `${formacion.miLugar.patente}-${formacion.miLugar.rol}` : "sin-camion"}
+          datos={formacion}
+        />
       )}
 
       {/* Top Row: Reunión + Fichaje Hoy */}

@@ -22,8 +22,10 @@ import {
   type DatosSalidas,
   type SalidaRow,
 } from "@/actions/salidas"
+import { MAX_TEXTO_EVENTUAL } from "@/lib/salidas/formacion"
 
 const SIN_ASIGNAR = "" // value del option "—" en los selects nativos
+const EVENTUAL = "__eventual__" // ayudante sin legajo: se escribe el nombre
 
 interface FormState {
   id: string | null // null = alta; con id = editando esa fila
@@ -31,6 +33,8 @@ interface FormState {
   chofer: string
   ayudante1: string
   ayudante2: string
+  texto1: string
+  texto2: string
   notas: string
 }
 
@@ -40,6 +44,8 @@ const FORM_VACIO: FormState = {
   chofer: SIN_ASIGNAR,
   ayudante1: SIN_ASIGNAR,
   ayudante2: SIN_ASIGNAR,
+  texto1: "",
+  texto2: "",
   notas: "",
 }
 
@@ -81,8 +87,10 @@ export function SalidasClient({
       id: s.id,
       patente: s.patente,
       chofer: s.chofer_empleado_id ?? SIN_ASIGNAR,
-      ayudante1: s.ayudante1_empleado_id ?? SIN_ASIGNAR,
-      ayudante2: s.ayudante2_empleado_id ?? SIN_ASIGNAR,
+      ayudante1: s.ayudante1_empleado_id ?? (s.ayudante1_texto ? EVENTUAL : SIN_ASIGNAR),
+      ayudante2: s.ayudante2_empleado_id ?? (s.ayudante2_texto ? EVENTUAL : SIN_ASIGNAR),
+      texto1: s.ayudante1_texto ?? "",
+      texto2: s.ayudante2_texto ?? "",
       notas: s.notas ?? "",
     })
   }
@@ -96,13 +104,22 @@ export function SalidasClient({
       toast.error("Elegí el chofer")
       return
     }
+    if (
+      (form.ayudante1 === EVENTUAL && !form.texto1.trim()) ||
+      (form.ayudante2 === EVENTUAL && !form.texto2.trim())
+    ) {
+      toast.error("Escribí el nombre del eventual")
+      return
+    }
     startTransition(async () => {
       const res = await upsertSalida({
         fecha,
         patente: form.patente,
         chofer_empleado_id: form.chofer,
-        ayudante1_empleado_id: form.ayudante1 || null,
-        ayudante2_empleado_id: form.ayudante2 || null,
+        ayudante1_empleado_id: form.ayudante1 === EVENTUAL ? null : form.ayudante1 || null,
+        ayudante1_texto: form.ayudante1 === EVENTUAL ? form.texto1 : null,
+        ayudante2_empleado_id: form.ayudante2 === EVENTUAL ? null : form.ayudante2 || null,
+        ayudante2_texto: form.ayudante2 === EVENTUAL ? form.texto2 : null,
         notas: form.notas || null,
       })
       if ("error" in res) {
@@ -245,12 +262,23 @@ export function SalidasClient({
                 className={selectCls}
               >
                 <option value={SIN_ASIGNAR}>— Sin ayudante —</option>
+                <option value={EVENTUAL}>Eventual (escribir nombre)</option>
                 {opcionesEmpleado([form.chofer, form.ayudante2]).map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.nombre}
                   </option>
                 ))}
               </select>
+              {form.ayudante1 === EVENTUAL && (
+                <input
+                  aria-label="Nombre del eventual"
+                  value={form.texto1}
+                  maxLength={MAX_TEXTO_EVENTUAL}
+                  onChange={(e) => setForm({ ...form, texto1: e.target.value })}
+                  placeholder="Apellido y nombre"
+                  className={`mt-1 ${selectCls}`}
+                />
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs text-muted-foreground">Ayudante 2</label>
@@ -260,12 +288,23 @@ export function SalidasClient({
                 className={selectCls}
               >
                 <option value={SIN_ASIGNAR}>— Sin ayudante —</option>
+                <option value={EVENTUAL}>Eventual (escribir nombre)</option>
                 {opcionesEmpleado([form.chofer, form.ayudante1]).map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.nombre}
                   </option>
                 ))}
               </select>
+              {form.ayudante2 === EVENTUAL && (
+                <input
+                  aria-label="Nombre del eventual"
+                  value={form.texto2}
+                  maxLength={MAX_TEXTO_EVENTUAL}
+                  onChange={(e) => setForm({ ...form, texto2: e.target.value })}
+                  placeholder="Apellido y nombre"
+                  className={`mt-1 ${selectCls}`}
+                />
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs text-muted-foreground">Notas</label>
@@ -314,10 +353,17 @@ export function SalidasClient({
                 <tbody>
                   {salidas.map((s) => (
                     <tr key={s.id} className="border-b last:border-0">
-                      <td className="py-2 pr-2 font-semibold text-slate-900">{s.patente}</td>
+                      <td className="py-2 pr-2 font-semibold text-slate-900">
+                        {s.patente}
+                        {s.origen === "matinal" && (
+                          <span className="ml-2 rounded bg-green-100 px-1.5 py-0.5 text-[11px] font-medium text-green-700">
+                            Matinal
+                          </span>
+                        )}
+                      </td>
                       <td className="py-2 pr-2">{s.chofer_nombre ?? "—"}</td>
-                      <td className="py-2 pr-2 text-muted-foreground">{s.ayudante1_nombre ?? "—"}</td>
-                      <td className="py-2 pr-2 text-muted-foreground">{s.ayudante2_nombre ?? "—"}</td>
+                      <td className="py-2 pr-2 text-muted-foreground">{s.ayudante1_nombre ?? s.ayudante1_texto ?? "—"}</td>
+                      <td className="py-2 pr-2 text-muted-foreground">{s.ayudante2_nombre ?? s.ayudante2_texto ?? "—"}</td>
                       <td className="max-w-[180px] truncate py-2 pr-2 text-muted-foreground">{s.notas ?? ""}</td>
                       <td className="py-2 text-right">
                         <div className="flex justify-end gap-1">

@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import { getMisCapacitaciones } from "@/actions/capacitaciones"
 import { getProfile } from "@/lib/session"
 import { getEstadoReunionHoy } from "@/actions/reunion-preruta"
+import { getMiFormacion } from "@/actions/mi-formacion"
 import { getMiAsistenciaReunionHoy } from "@/actions/reuniones"
 import { getMiDashboard } from "@/actions/mi-asistencia"
 import { getMiEntrega } from "@/actions/mi-entrega"
@@ -15,7 +16,7 @@ import { NovedadesCartelera } from "@/components/portal/novedades-cartelera"
 import { MisCapacitacionesClient } from "./mis-capacitaciones-client"
 
 export default async function MisCapacitacionesPage() {
-  const [result, profile, reunionRes, warehouseRes, logisticaRes, dashRes, entregaRes, sobreRes, mi5sRes, novedadesRes] = await Promise.all([
+  const [result, profile, reunionRes, warehouseRes, logisticaRes, dashRes, entregaRes, sobreRes, mi5sRes, novedadesRes, formacionRes] = await Promise.all([
     getMisCapacitaciones(),
     getProfile(),
     getEstadoReunionHoy(),
@@ -27,6 +28,7 @@ export default async function MisCapacitacionesPage() {
     // El sorteo mensual de 5S corre solo en Pampeana.
     IS_MISIONES ? Promise.resolve(null) : getMiSector5S(),
     getNovedadesVigentes(),
+    getMiFormacion(),
   ])
 
   if ("error" in result) {
@@ -62,6 +64,7 @@ export default async function MisCapacitacionesPage() {
         capacitaciones={result.data}
         nombre={profile?.nombre ?? ""}
         reunion={reunion}
+        formacion={"data" in formacionRes ? formacionRes.data : null}
         reunionWarehouse={reunionWarehouse}
         reunionLogistica={reunionLogistica}
         dashboard={dashboard}

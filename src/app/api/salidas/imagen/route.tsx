@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
 
   const { data: salidas } = await supabase
     .from("salidas_programadas")
-    .select("patente, chofer_empleado_id, ayudante1_empleado_id, ayudante2_empleado_id, notas")
+    .select("patente, chofer_empleado_id, ayudante1_empleado_id, ayudante1_texto, ayudante2_empleado_id, ayudante2_texto, notas")
     .eq("fecha", fecha)
     .order("patente")
   const rows = salidas ?? []
@@ -96,7 +96,10 @@ export async function GET(request: NextRequest) {
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
             {rows.map((r) => {
-              const ayudantes = [nombre(r.ayudante1_empleado_id), nombre(r.ayudante2_empleado_id)]
+              const ayudantes = [
+                nombre(r.ayudante1_empleado_id) ?? r.ayudante1_texto,
+                nombre(r.ayudante2_empleado_id) ?? r.ayudante2_texto,
+              ]
                 .filter(Boolean)
                 .join("  ·  ")
               return (

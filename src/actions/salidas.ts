@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { requireAuth, requireRole } from "@/lib/session"
 import { hoyAR } from "@/lib/herramientas-gestion"
+import { normTextoEventual } from "@/lib/salidas/formacion"
 
 const ROLES_EDICION = ["admin", "supervisor"] as const
 
@@ -22,8 +23,12 @@ export interface SalidaRow {
   chofer_nombre: string | null
   ayudante1_empleado_id: string | null
   ayudante1_nombre: string | null
+  /** Eventual sin legajo: nombre libre (excluyente con el empleado). */
+  ayudante1_texto: string | null
   ayudante2_empleado_id: string | null
   ayudante2_nombre: string | null
+  ayudante2_texto: string | null
+  origen: "administracion" | "matinal"
   notas: string | null
 }
 
@@ -37,7 +42,9 @@ export interface SalidaInput {
   patente: string
   chofer_empleado_id: string | null
   ayudante1_empleado_id: string | null
+  ayudante1_texto: string | null
   ayudante2_empleado_id: string | null
+  ayudante2_texto: string | null
   notas: string | null
 }
 
@@ -57,7 +64,7 @@ export async function getSalidasDia(
 
     const { data, error } = await supabase
       .from("salidas_programadas")
-      .select("id, fecha, patente, chofer_empleado_id, ayudante1_empleado_id, ayudante2_empleado_id, notas")
+      .select("id, fecha, patente, chofer_empleado_id, ayudante1_empleado_id, ayudante1_texto, ayudante2_empleado_id, ayudante2_texto, notas, origen")
       .eq("fecha", fecha)
       .order("patente")
     if (error) return { error: error.message }
@@ -87,8 +94,11 @@ export async function getSalidasDia(
         chofer_nombre: r.chofer_empleado_id ? (nombres.get(r.chofer_empleado_id) ?? null) : null,
         ayudante1_empleado_id: r.ayudante1_empleado_id,
         ayudante1_nombre: r.ayudante1_empleado_id ? (nombres.get(r.ayudante1_empleado_id) ?? null) : null,
+        ayudante1_texto: r.ayudante1_texto,
         ayudante2_empleado_id: r.ayudante2_empleado_id,
         ayudante2_nombre: r.ayudante2_empleado_id ? (nombres.get(r.ayudante2_empleado_id) ?? null) : null,
+        ayudante2_texto: r.ayudante2_texto,
+        origen: r.origen,
         notas: r.notas,
       })),
     }
@@ -148,8 +158,12 @@ export async function upsertSalida(
         patente,
         chofer_empleado_id: input.chofer_empleado_id,
         ayudante1_empleado_id: input.ayudante1_empleado_id || null,
+        ayudante1_texto: input.ayudante1_empleado_id ? null : normTextoEventual(input.ayudante1_texto),
         ayudante2_empleado_id: input.ayudante2_empleado_id || null,
+        ayudante2_texto: input.ayudante2_empleado_id ? null : normTextoEventual(input.ayudante2_texto),
         notas: input.notas?.trim() || null,
+        origen: "administracion",
+        updated_by: profile.id,
         created_by: profile.id,
       },
       { onConflict: "fecha,patente" },
@@ -199,7 +213,7 @@ export async function copiarUltimaSalida(
     const [{ data: origen }, { data: existentes }] = await Promise.all([
       admin
         .from("salidas_programadas")
-        .select("patente, chofer_empleado_id, ayudante1_empleado_id, ayudante2_empleado_id, notas")
+        .select("patente, chofer_empleado_id, ayudante1_empleado_id, ayudante1_texto, ayudante2_empleado_id, ayudante2_texto, notas")
         .eq("fecha", ultima.fecha),
       admin.from("salidas_programadas").select("patente").eq("fecha", fechaDestino),
     ])
@@ -211,7 +225,9 @@ export async function copiarUltimaSalida(
         patente: o.patente,
         chofer_empleado_id: o.chofer_empleado_id,
         ayudante1_empleado_id: o.ayudante1_empleado_id,
+        ayudante1_texto: o.ayudante1_texto,
         ayudante2_empleado_id: o.ayudante2_empleado_id,
+        ayudante2_texto: o.ayudante2_texto,
         notas: o.notas,
         created_by: profile.id,
       }))
