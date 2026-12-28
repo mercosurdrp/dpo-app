@@ -1277,6 +1277,17 @@ export function ReunionDetallePageClient({
     return sem ? sem.fechas : indicadoresMes.fechas.filter((f) => f <= fechaHasta)
   }, [indicadoresMes, vistaTablero, fechaHasta, semanasDelMes])
 
+  // Reuniones diarias de Pampeana: columnas del tablero de la fecha nueva a la
+  // vieja, para ver lo reciente sin scrollear. El resto va en orden normal.
+  const fechasColumnas = useMemo(() => {
+    const recientesPrimero =
+      !IS_MISIONES &&
+      (detalle.tipo === "matinal-distribucion" ||
+        detalle.tipo === "logistica" ||
+        detalle.tipo === "warehouse")
+    return recientesPrimero ? [...fechasFiltradas].reverse() : fechasFiltradas
+  }, [fechasFiltradas, detalle.tipo])
+
   // Fuente de actividades (defensiva: actividades nuevo, compromisos legacy)
   const actividadesAll: ReunionActividadConResponsable[] = useMemo(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2204,7 +2215,7 @@ export function ReunionDetallePageClient({
                     <th className="sticky left-[340px] z-10 w-[70px] min-w-[70px] max-w-[70px] border-r bg-white px-2 py-2 text-right text-xs font-semibold uppercase tracking-wide text-slate-600">
                       MTD
                     </th>
-                    {fechasFiltradas.map((f) => {
+                    {fechasColumnas.map((f) => {
                       const esHoy = f === detalle.fecha
                       const dom = esFinDeSemana(f)
                       return (
@@ -2330,7 +2341,7 @@ export function ReunionDetallePageClient({
                           formatearValor(ind.mtd)
                         )}
                       </td>
-                      {fechasFiltradas.map((f) => {
+                      {fechasColumnas.map((f) => {
                         const cell = ind.valores[f] ?? null
                         const esHoy = f === detalle.fecha
                         const dom = esFinDeSemana(f)
