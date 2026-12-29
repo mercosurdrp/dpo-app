@@ -40,9 +40,9 @@
 
 import { esFeriado } from "@/lib/feriados-ar"
 
-/** Los 8 operarios de Depósito que fichan. Excluye a Cejas (42323256). */
+/** Los operarios de Depósito que fichan (con altas y bajas, ver abajo). Excluye a Cejas (42323256). */
 export const LEGAJOS_WNP_OPERARIOS = [
-  30, 107, 110, 112, 135, 36467481, 43907801, 425283564,
+  30, 107, 110, 112, 135, 36467481, 43907801, 425283564, 37680790,
 ] as const
 
 /**
@@ -51,6 +51,13 @@ export const LEGAJOS_WNP_OPERARIOS = [
  * Espejo de WNP_ULTIMO_DIA en deposito-dashboard (api/index.py).
  */
 const WNP_ULTIMO_DIA: Record<number, string> = { 135: "2026-12-19" }
+
+/**
+ * Primer día de quien ingresó: antes no suma horas. 37680790 = Juan Mauricio
+ * Farroni (legajo provisorio = DNI). Espejo de WNP_PRIMER_DIA en
+ * deposito-dashboard (api/index.py).
+ */
+const WNP_PRIMER_DIA: Record<number, string> = { 37680790: "2027-01-04" }
 
 /** Supervisor de Almacén (Altube Esteban): no ficha, jornada teórica. */
 export const LEGAJO_WNP_SUPERVISOR = 201
@@ -199,6 +206,7 @@ export function calcularHorasDia(
 
   for (const legajo of LEGAJOS_WNP_OPERARIOS) {
     if (fecha > (WNP_ULTIMO_DIA[legajo] ?? "9999-12-31")) continue
+    if (fecha < (WNP_PRIMER_DIA[legajo] ?? "")) continue
     const motivo = ausentePorFecha.get(`${fecha}|${legajo}`)
     if (motivo !== undefined) {
       personas.push({
