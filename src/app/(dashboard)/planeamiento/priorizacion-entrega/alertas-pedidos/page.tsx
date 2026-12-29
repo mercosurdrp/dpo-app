@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowLeft, Copy } from "lucide-react"
+import { ArrowLeft, Copy, FileDown } from "lucide-react"
 import { redirect } from "next/navigation"
 import { getAlertasPedidos } from "@/actions/alertas-pedidos"
 import { IS_MISIONES } from "@/lib/empresa"
@@ -43,7 +43,14 @@ export default async function AlertasPedidosPage({
             Posibles duplicados y cantidades fuera de lo normal, antes de rutear. Cada día queda registrado.
           </p>
         </div>
-        <FechaFueraRuta key={fecha} fecha={fecha} max={proxima} />
+        <div className="flex flex-wrap items-end gap-2">
+          <FechaFueraRuta key={fecha} fecha={fecha} max={proxima} />
+          {"data" in res && res.data.foto && (
+            <a href={`/api/alertas-pedidos/pdf?fecha=${fecha}`} download className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
+              <FileDown className="h-4 w-4" /> Descargar PDF
+            </a>
+          )}
+        </div>
       </div>
       {"error" in res ? (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{res.error}</div>

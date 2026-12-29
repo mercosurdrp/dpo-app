@@ -5,26 +5,13 @@ import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
 import { IS_MISIONES } from "@/lib/empresa"
 import { proximoDiaRepartoART } from "@/lib/radar-rechazos/build"
-import type { DetalleAtipico, DetalleDuplicado } from "@/lib/alertas-pedidos/reglas"
+import { leerAlertas, type AlertasFecha } from "@/lib/alertas-pedidos/leer"
 
 type Result<T> = { data: T } | { error: string }
 
 const PATH = "/planeamiento/priorizacion-entrega/alertas-pedidos"
 const EDITORES = ["admin", "supervisor", "admin_rrhh"]
 const ES_FECHA = /^\d{4}-\d{2}-\d{2}$/
-
-interface AlertaComun {
-  id: string
-  id_cliente: number
-  cliente: string | null
-  vendedor: string | null
-  bultos: number
-  importe: number
-  vigente: boolean
-  primera_vez: string
-}
-export type AlertaDuplicado = AlertaComun & { detalle: DetalleDuplicado }
-export type AlertaAtipico = AlertaComun & { detalle: DetalleAtipico }
 
 export interface ObservacionAlerta {
   id: string
@@ -41,11 +28,8 @@ export interface DiaAlertas {
   observaciones: number
 }
 
-export interface AlertasPedidosDia {
+export interface AlertasPedidosDia extends AlertasFecha {
   fecha: string
-  foto: { pedidos: number; clientes: number; sin_historia: number; leido_en: string | null } | null
-  duplicados: AlertaDuplicado[]
-  atipicos: AlertaAtipico[]
   observaciones: ObservacionAlerta[]
   mes: DiaAlertas[]
   puede_editar: boolean
@@ -68,12 +52,8 @@ export async function getAlertasPedidos(fecha: string): Promise<Result<AlertasPe
   const desde = `${ym}-01`
   const hasta = `${ym}-${ultimo}`
 
-  const [dia, alertas, obs, mesDias, mesAlertas, mesObs] = await Promise.all([
-    supabase.from("pedidos_alertas_dias")
-      .select("pedidos, clientes, sin_historia, leido_en").eq("fecha_entrega", fecha).maybeSingle(),
-    supabase.from("pedidos_alertas")
-      .select("id, tipo, id_cliente, cliente, vendedor, bultos, importe, detalle, vigente, primera_vez")
-      .eq("fecha_entrega", fecha),
+  const [alertas, obs, mesDias, mesAlertas, mesObs] = await Promise.all([
+    leerAlertas(supabase, fecha).catch((e: Error) => ({ error: e })),
     supabase.from("pedidos_alertas_observaciones")
       .select("id, texto, created_at, autor:profiles!pedidos_alertas_observaciones_created_by_fkey(nombre)")
       .eq("fecha_entrega", fecha).order("created_at"),
@@ -84,25 +64,11 @@ export async function getAlertasPedidos(fecha: string): Promise<Result<AlertasPe
     supabase.from("pedidos_alertas_observaciones").select("fecha_entrega")
       .gte("fecha_entrega", desde).lte("fecha_entrega", hasta).limit(5000),
   ])
-  const falla = [dia, alertas, obs, mesDias, mesAlertas, mesObs].find((r) => r.error)
-  if (falla?.error) return { error: `No se pudieron leer las alertas: ${falla.error.message}` }
-
-  const duplicados: AlertaDuplicado[] = []
-  const atipicos: AlertaAtipico[] = []
-  for (const a of alertas.data ?? []) {
-    const comun: AlertaComun = {
-      id: a.id, id_cliente: a.id_cliente, cliente: a.cliente, vendedor: a.vendedor,
-      bultos: Number(a.bultos), importe: Number(a.importe), vigente: a.vigente, primera_vez: a.primera_vez,
-    }
-    if (a.tipo === "duplicado") duplicados.push({ ...comun, detalle: a.detalle as DetalleDuplicado })
-    else atipicos.push({ ...comun, detalle: a.detalle as DetalleAtipico })
+  const falla = [obs, mesDias, mesAlertas, mesObs].find((r) => r.error)?.error
+  if ("error" in alertas || falla) {
+    const motivo = "error" in alertas ? alertas.error.message : falla?.message
+    return { error: `No se pudieron leer las alertas: ${motivo}` }
   }
-  const vivas = (a: AlertaComun, b: AlertaComun) => Number(b.vigente) - Number(a.vigente)
-  duplicados.sort((a, b) => vivas(a, b) || b.bultos - a.bultos)
-  const veces = (a: AlertaAtipico) =>
-    a.detalle.historia ? a.detalle.bultos_chess / a.detalle.historia.promedio : 0
-  atipicos.sort((a, b) =>
-    vivas(a, b) || Number(b.detalle.supera_promedio) - Number(a.detalle.supera_promedio) || veces(b) - veces(a))
 
   const conFoto = new Set((mesDias.data ?? []).map((d) => d.fecha_entrega as string))
   const fechasMes = Array.from({ length: ultimo }, (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`)
@@ -121,9 +87,7 @@ export async function getAlertasPedidos(fecha: string): Promise<Result<AlertasPe
   return {
     data: {
       fecha,
-      foto: dia.data ?? null,
-      duplicados,
-      atipicos,
+      ...alertas,
       observaciones: (obs.data ?? []).map((o) => {
         const autor = o.autor as { nombre: string } | { nombre: string }[] | null
         return {

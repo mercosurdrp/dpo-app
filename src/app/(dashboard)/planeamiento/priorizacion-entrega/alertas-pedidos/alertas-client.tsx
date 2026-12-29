@@ -16,35 +16,21 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   crearObservacionAlerta, eliminarObservacionAlerta,
-  type AlertaAtipico, type AlertaDuplicado, type AlertasPedidosDia, type ObservacionAlerta,
+  type AlertasPedidosDia, type ObservacionAlerta,
 } from "@/actions/alertas-pedidos"
+import { cantidad, hora, LEYENDA_ORIGEN, num, nroPedido } from "@/lib/alertas-pedidos/formato"
+import type { AlertaAtipico, AlertaDuplicado } from "@/lib/alertas-pedidos/leer"
 import {
   EXCESO_MIN_BULTOS, MIN_COMPRAS, TOLERANCIA_DUPLICADO, VECES_PROMEDIO, VENTANA_PROMEDIO_DIAS,
   type LineaPedido, type PedidoDetalle,
 } from "@/lib/alertas-pedidos/reglas"
 
-const num = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 1 })
 const pesos = (n: number) => `$ ${n.toLocaleString("es-AR", { maximumFractionDigits: 0 })}`
-const hora = (iso: string) =>
-  new Date(iso).toLocaleString("es-AR", {
-    day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
-    timeZone: "America/Argentina/Buenos_Aires",
-  })
 /** Los del cron (`vercel.json`). */
 const HORARIOS_FOTO = "La foto se saca a las 7:50, 11:50, 15:50 y 18:50."
 const INICIAL_DOW = ["D", "L", "M", "X", "J", "V", "S"]
 
 type Alerta = AlertaDuplicado | AlertaAtipico
-
-/** B = entró por BEES, V = lo cargó el vendedor (preventa), G = Gestión. */
-const LETRA_ORIGEN: Record<string, string> = { BEES: "B", PREVENTA: "V", GESTION: "G" }
-/** "NXB-1-780287" de preventa → "V 780287". Un origen desconocido queda con su número entero. */
-const nroPedido = (p: PedidoDetalle) => {
-  const letra = LETRA_ORIGEN[p.origen]
-  const nro = p.id_pedido.match(/\d+$/)?.[0]
-  return letra && nro ? `${letra} ${nro}` : p.id_pedido
-}
-const LEYENDA_ORIGEN = "B: BEES · V: vendedor · G: Gestión"
 
 export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
   const [abierta, setAbierta] = useState<Alerta | null>(null)
@@ -184,13 +170,6 @@ function CeldaCliente({ a }: { a: Alerta }) {
       )}
     </TableCell>
   )
-}
-
-const cantidad = (ls: LineaPedido[]) => {
-  const b = ls.reduce((s, l) => s + l.bultos, 0)
-  const un = ls.reduce((s, l) => s + l.unidades, 0)
-  if (un > 0) return b > 0 ? `${num(b)} + ${num(un)} un.` : `${num(un)} un.`
-  return num(b)
 }
 
 /** Igual que `cantidad`, con la palabra bultos sólo cuando los hay. */
