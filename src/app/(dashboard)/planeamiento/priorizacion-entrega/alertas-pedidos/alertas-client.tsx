@@ -19,7 +19,8 @@ import {
   type AlertaAtipico, type AlertaDuplicado, type AlertasPedidosDia, type ObservacionAlerta,
 } from "@/actions/alertas-pedidos"
 import {
-  EXCESO_MIN_BULTOS, MIN_COMPRAS, TOLERANCIA_DUPLICADO, VECES_PROMEDIO, VENTANA_PROMEDIO_DIAS, type LineaPedido,
+  EXCESO_MIN_BULTOS, MIN_COMPRAS, TOLERANCIA_DUPLICADO, VECES_PROMEDIO, VENTANA_PROMEDIO_DIAS,
+  type LineaPedido, type PedidoDetalle,
 } from "@/lib/alertas-pedidos/reglas"
 
 const num = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 1 })
@@ -181,92 +182,91 @@ const cantidad = (ls: LineaPedido[]) => {
   return num(b)
 }
 
-/** Los pedidos completos del cliente, uno por columna. Arriba, lo que disparó la alerta. */
+/** Igual que `cantidad`, con la palabra bultos sólo cuando los hay. */
+const totalBultos = (ls: LineaPedido[]) => {
+  const b = ls.reduce((s, l) => s + l.bultos, 0)
+  const un = ls.reduce((s, l) => s + l.unidades, 0)
+  if (un > 0) return b > 0 ? `${num(b)} bultos + ${num(un)} un.` : `${num(un)} un.`
+  return `${num(b)} bultos`
+}
+
+/** Los pedidos completos del cliente, cada uno en su cuadro. Arriba, lo que disparó la alerta. */
 function PedidosDialog({ a, onCerrar }: { a: Alerta; onCerrar: () => void }) {
   const { pedidos } = a.detalle
-  const marcados = new Set("repetidos" in a.detalle ? a.detalle.repetidos : a.detalle.lineas_ventas)
+  const marcados = "repetidos" in a.detalle ? a.detalle.repetidos : a.detalle.lineas_ventas
   const historia = "historia" in a.detalle ? a.detalle.historia : null
-  const filas = [...new Set(pedidos.flatMap((p) => p.lineas.map((l) => l.id_articulo)))]
-    .map((art) => {
-      const porPedido = pedidos.map((p) => p.lineas.filter((l) => l.id_articulo === art))
-      const lineas = porPedido.flat()
-      return {
-        art,
-        articulo: lineas[0].articulo,
-        porPedido,
-        lineas,
-        marcado: marcados.has(art),
-        enPedidos: porPedido.filter((ls) => ls.length > 0).length,
-        bultos: lineas.reduce((s, l) => s + l.bultos, 0),
-      }
-    })
-    .sort((x, y) =>
-      Number(y.marcado) - Number(x.marcado) || y.enPedidos - x.enPedidos || y.bultos - x.bultos)
-  const varios = pedidos.length > 1
-  const celda = "px-3 py-1.5 text-right whitespace-nowrap tabular-nums"
+  const n = pedidos.length
+  const ancho = n === 1 ? "sm:max-w-xl" : n === 2 ? "sm:max-w-5xl" : "sm:max-w-7xl"
+  const columnas = n === 1 ? "" : n === 2 ? "md:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-3"
 
   return (
     <Dialog open onOpenChange={(o) => !o && onCerrar()}>
-      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-4xl">
+      <DialogContent className={`grid-cols-[minmax(0,1fr)] ${ancho}`}>
         <DialogHeader className="pr-16">
           <DialogTitle>{a.cliente ?? "Cliente"}</DialogTitle>
           <DialogDescription>
             #{a.id_cliente}{a.vendedor ? ` · ${a.vendedor}` : ""}
+            {n > 1 && ` · ${n} pedidos, ${totalBultos(pedidos.flatMap((p) => p.lineas))} en total`}
             {historia &&
               ` · Compra ${num(historia.promedio)} bultos en promedio, ${num(historia.maximo)} como máximo (${VENTANA_PROMEDIO_DIAS} días)`}
           </DialogDescription>
         </DialogHeader>
-        {marcados.size > 0 && (
+        {marcados.length > 0 && (
           <p className="text-xs text-muted-foreground">
             <span className="mr-1.5 inline-block size-3 rounded-sm bg-amber-100 align-[-2px] ring-1 ring-amber-300" />
             {"repetidos" in a.detalle ? "Repetido en cantidad similar" : "Marcado por Ventas"}
           </p>
         )}
-        <div className="max-h-[65dvh] overflow-auto rounded-lg border border-slate-200">
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 z-20 bg-slate-50 text-xs text-slate-600">
-              <tr>
-                <th className="sticky left-0 bg-slate-50 px-3 py-2 text-left align-bottom font-medium">Artículo (bultos)</th>
-                {pedidos.map((p) => (
-                  <th key={p.id_pedido} className={`${celda} align-bottom font-semibold text-slate-900`}>
-                    {p.id_pedido}
-                    <span className="block text-[11px] font-normal text-muted-foreground">{p.origen}</span>
-                  </th>
-                ))}
-                {varios && <th className={`${celda} align-bottom font-medium`}>Total</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {filas.map((f) => (
-                <tr key={f.art} className={`border-t border-slate-100 ${f.marcado ? "bg-amber-100 font-medium" : "bg-white"}`}>
-                  <th className={`sticky left-0 z-10 min-w-40 bg-inherit px-3 py-1.5 text-left text-slate-800 ${f.marcado ? "font-medium" : "font-normal"}`}>
-                    {f.articulo}
-                  </th>
-                  {f.porPedido.map((ls, i) => (
-                    <td key={pedidos[i].id_pedido} className={`${celda} ${ls.length ? "" : "text-slate-300"}`}>
-                      {ls.length ? cantidad(ls) : "—"}
-                    </td>
-                  ))}
-                  {varios && <td className={`${celda} text-slate-500`}>{cantidad(f.lineas)}</td>}
-                </tr>
-              ))}
-            </tbody>
-            <tfoot className="sticky bottom-0 z-20 bg-slate-50 font-semibold">
-              <tr className="border-t border-slate-200">
-                <th className="sticky left-0 bg-slate-50 px-3 py-1.5 text-left">Total</th>
-                {pedidos.map((p) => <td key={p.id_pedido} className={celda}>{cantidad(p.lineas)}</td>)}
-                {varios && <td className={celda}>{cantidad(pedidos.flatMap((p) => p.lineas))}</td>}
-              </tr>
-              <tr>
-                <th className="sticky left-0 bg-slate-50 px-3 py-1.5 text-left">Importe sin impuestos</th>
-                {pedidos.map((p) => <td key={p.id_pedido} className={celda}>{pesos(p.importe)}</td>)}
-                {varios && <td className={celda}>{pesos(a.importe)}</td>}
-              </tr>
-            </tfoot>
-          </table>
+        <div className={`grid max-h-[70dvh] items-start gap-4 overflow-y-auto ${columnas}`}>
+          {pedidos.map((p) => <CuadroPedido key={p.id_pedido} p={p} marcados={marcados} />)}
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Un pedido entero. Lo marcado va primero y en el mismo orden en todos, para compararlos de costado. */
+function CuadroPedido({ p, marcados }: { p: PedidoDetalle; marcados: number[] }) {
+  const orden = (art: number) => {
+    const i = marcados.indexOf(art)
+    return i < 0 ? marcados.length : i
+  }
+  const filas = [...new Set(p.lineas.map((l) => l.id_articulo))]
+    .map((art) => {
+      const lineas = p.lineas.filter((l) => l.id_articulo === art)
+      return { art, lineas, bultos: lineas.reduce((s, l) => s + l.bultos, 0) }
+    })
+    .sort((x, y) => orden(x.art) - orden(y.art) || y.bultos - x.bultos)
+
+  return (
+    <section className="overflow-hidden rounded-lg border border-slate-300">
+      <header className="flex items-start justify-between gap-3 border-b border-slate-300 bg-slate-50 px-3 py-2">
+        <div>
+          <h3 className="font-semibold text-slate-900">Pedido {p.id_pedido}</h3>
+          <p className="text-xs text-muted-foreground">{p.origen}</p>
+        </div>
+        <div className="text-right tabular-nums">
+          <p className="font-semibold text-slate-900">{totalBultos(p.lineas)}</p>
+          <p className="text-xs text-muted-foreground">{pesos(p.importe)} sin impuestos</p>
+        </div>
+      </header>
+      <table className="w-full text-sm">
+        <thead className="text-xs text-slate-500">
+          <tr>
+            <th className="px-3 py-1.5 text-left font-medium">Artículo</th>
+            <th className="px-3 py-1.5 text-right font-medium">Bultos</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filas.map((f) => (
+            <tr key={f.art} className={`border-t border-slate-100 ${marcados.includes(f.art) ? "bg-amber-100 font-medium" : ""}`}>
+              <td className="px-3 py-1.5 text-slate-800">{f.lineas[0].articulo}</td>
+              <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums">{cantidad(f.lineas)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   )
 }
 
