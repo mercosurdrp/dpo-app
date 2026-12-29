@@ -36,6 +36,16 @@ const INICIAL_DOW = ["D", "L", "M", "X", "J", "V", "S"]
 
 type Alerta = AlertaDuplicado | AlertaAtipico
 
+/** B = entró por BEES, V = lo cargó el vendedor (preventa), G = Gestión. */
+const LETRA_ORIGEN: Record<string, string> = { BEES: "B", PREVENTA: "V", GESTION: "G" }
+/** "NXB-1-780287" de preventa → "V 780287". Un origen desconocido queda con su número entero. */
+const nroPedido = (p: PedidoDetalle) => {
+  const letra = LETRA_ORIGEN[p.origen]
+  const nro = p.id_pedido.match(/\d+$/)?.[0]
+  return letra && nro ? `${letra} ${nro}` : p.id_pedido
+}
+const LEYENDA_ORIGEN = "B: BEES · V: vendedor · G: Gestión"
+
 export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
   const [abierta, setAbierta] = useState<Alerta | null>(null)
   return (
@@ -59,7 +69,8 @@ export function AlertasPedidosClient({ data }: { data: AlertasPedidosDia }) {
               <TabsContent value="duplicados" className="space-y-2 pt-2">
                 <p className="text-xs text-muted-foreground">
                   Clientes con dos o más pedidos para el mismo día que repiten algún artículo en cantidad similar (hasta{" "}
-                  {TOLERANCIA_DUPLICADO * 100} % de diferencia). Se muestra sólo lo repetido; tocá un cliente para ver los pedidos completos.
+                  {TOLERANCIA_DUPLICADO * 100} % de diferencia). Se muestra sólo lo repetido; tocá un cliente para ver los pedidos completos.{" "}
+                  {LEYENDA_ORIGEN}.
                 </p>
                 <TablaDuplicados alertas={data.duplicados} onAbrir={setAbierta} />
               </TabsContent>
@@ -242,7 +253,7 @@ function CuadroPedido({ p, marcados }: { p: PedidoDetalle; marcados: number[] })
     <section className="overflow-hidden rounded-lg border border-slate-300">
       <header className="flex items-start justify-between gap-3 border-b border-slate-300 bg-slate-50 px-3 py-2">
         <div>
-          <h3 className="font-semibold text-slate-900">Pedido {p.id_pedido}</h3>
+          <h3 className="font-semibold text-slate-900">Pedido {nroPedido(p)}</h3>
           <p className="text-xs text-muted-foreground">{p.origen}</p>
         </div>
         <div className="text-right tabular-nums">
@@ -294,7 +305,7 @@ function TablaDuplicados({ alertas, onAbrir }: { alertas: AlertaDuplicado[]; onA
                   <div key={art}>
                     <span className="text-slate-800">{enPedidos[0]?.lineas[0].articulo}</span>
                     <span className="block text-xs tabular-nums text-muted-foreground">
-                      {enPedidos.map((x) => `${x.p.id_pedido}: ${cantidad(x.lineas)}`).join("  ·  ")}
+                      {enPedidos.map((x) => `${nroPedido(x.p)}: ${cantidad(x.lineas)}`).join("  ·  ")}
                     </span>
                   </div>
                 )
