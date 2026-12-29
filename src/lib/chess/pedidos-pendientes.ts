@@ -26,6 +26,7 @@ export interface PedidoPendiente {
 
 interface ChessPedidoRaw {
   idPedido?: string
+  idTipoDocumento?: string
   idCliente: number
   eliminado?: boolean | string
   items?: {
@@ -38,6 +39,34 @@ interface ChessPedidoRaw {
 }
 
 const esVerdad = (v: unknown) => v === true || v === "true"
+
+/**
+ * Lo que se rutea: facturas (FCVTA) y facturas presupuesto (PRVTA). En `/pedidos/` también
+ * vienen notas de crédito (DVVTA) y comodatos (COMOD, COPOP, CTRCO), con cantidades en
+ * positivo: sin este filtro cuentan como entrega (Sebastián, 29/12/2026).
+ * FCVAA es muy raro (un pedido de 500 bultos el 31/12/2026): se deja ver hasta confirmar qué es.
+ */
+const TIPOS_A_ENTREGAR = new Set(["FCVTA", "FCVAA", "PRVTA"])
+
+/** Pedidos vivos de la fecha que son factura o factura presupuesto, sin duplicados. */
+async function fetchPedidosAEntregar(c: ChessCredentials, sessionId: string, fechaEntrega: string) {
+  const r = await fetch(`${c.baseUrl}/pedidos/?fechaEntrega=${fechaEntrega}`, {
+    headers: { Accept: "application/json", Cookie: sessionId },
+  })
+  if (!r.ok) throw new Error(`Chess GET /pedidos ${fechaEntrega}: ${r.status}`)
+  const raw = (await r.json()) as { pedidos?: ChessPedidoRaw[] }
+  const lista = Array.isArray(raw.pedidos) ? raw.pedidos : []
+
+  const unicos = [...new Map(lista.map((p) => [p.idPedido ?? crypto.randomUUID(), p])).values()]
+  return unicos.filter((p) => !esVerdad(p.eliminado) && TIPOS_A_ENTREGAR.has(p.idTipoDocumento ?? ""))
+}
+
+/** Números de pedido ("NXB-1-780287") a entregar en la fecha, según Chess en este momento. */
+export async function getIdsPedidosAEntregar(fechaEntrega: string): Promise<Set<string>> {
+  const c = creds()
+  const pedidos = await fetchPedidosAEntregar(c, await chessLogin(c), fechaEntrega)
+  return new Set(pedidos.flatMap((p) => (p.idPedido ? [p.idPedido] : [])))
+}
 
 function creds(): ChessCredentials {
   const baseUrl = process.env.CHESS_API_BASE_URL
@@ -66,21 +95,13 @@ export async function getMaestroArticulos(): Promise<Map<number, { vum: number; 
 
 /**
  * Pedidos pendientes de `fechaEntrega` (YYYY-MM-DD) agregados POR CLIENTE, con bultos y HL.
- * Descarta pedidos eliminados e ítems anulados.
+ * Sólo facturas y facturas presupuesto; descarta pedidos eliminados e ítems anulados.
  */
 export async function getPedidosPendientes(fechaEntrega: string): Promise<PedidoPendiente[]> {
   const c = creds()
   const [sessionId, articulos] = await Promise.all([chessLogin(c), getMaestroArticulos()])
 
-  const r = await fetch(`${c.baseUrl}/pedidos/?fechaEntrega=${fechaEntrega}`, {
-    headers: { Accept: "application/json", Cookie: sessionId },
-  })
-  if (!r.ok) throw new Error(`Chess GET /pedidos ${fechaEntrega}: ${r.status}`)
-  const raw = (await r.json()) as { pedidos?: ChessPedidoRaw[] }
-  const lista = Array.isArray(raw.pedidos) ? raw.pedidos : []
-
-  const unicos = [...new Map(lista.map((p) => [p.idPedido ?? crypto.randomUUID(), p])).values()]
-  const vivos = unicos.filter((p) => !esVerdad(p.eliminado))
+  const vivos = await fetchPedidosAEntregar(c, sessionId, fechaEntrega)
 
   const acc = new Map<number, PedidoPendiente & { _skus: Set<number> }>()
   for (const p of vivos) {

@@ -5,6 +5,7 @@
  * una lectura de Chess + Gestión por fecha de entrega y conserva unas 30 fechas. Acá
  * queda la foto propia, para siempre.
  */
+import { getIdsPedidosAEntregar } from "@/lib/chess/pedidos-pendientes"
 import { getPool } from "@/lib/mercosur-dashboard"
 import { createAdminClient } from "@/lib/supabase/admin"
 import {
@@ -34,6 +35,12 @@ export async function calcularFoto(fecha: string) {
   ])
   if (snap.rows.length === 0) return null
 
+  // La lectura de Ventas no guarda el tipo de documento y puede tener horas: con Chess se
+  // descartan notas de crédito, comodatos y lo que se anuló o cambió de fecha. Si Chess no
+  // contesta, falla y queda la foto anterior.
+  const aEntregar = await getIdsPedidosAEntregar(fecha)
+  if (aEntregar.size === 0) throw new Error(`Chess no devolvió pedidos para el ${fecha}`)
+
   // Se normaliza acá: el payload es JSON de otra app.
   const pedidos: PedidoDashboard[] = (snap.rows[0].pedidos ?? []).map((p) => ({
     id_pedido: String(p.id_pedido),
@@ -48,7 +55,7 @@ export async function calcularFoto(fecha: string) {
       bultos: Number(l.bultos) || 0,
       unidades: Number(l.unidades) || 0,
     })),
-  }))
+  })).filter((p) => p.origen === "GESTION" || aEntregar.has(p.id_pedido))
 
   const ids = [...agruparPorCliente(pedidos).keys()]
   const historia = new Map<number, HistoriaCliente>()
