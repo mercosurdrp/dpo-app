@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
 import { IS_MISIONES } from "@/lib/empresa"
+import { proximoDiaRepartoART } from "@/lib/radar-rechazos/build"
 import type { DetalleAtipico, DetalleDuplicado } from "@/lib/alertas-pedidos/reglas"
 
 type Result<T> = { data: T } | { error: string }
@@ -50,11 +51,14 @@ export interface AlertasPedidosDia {
   puede_editar: boolean
 }
 
+/** Lo posterior a la entrega que se rutea hoy no se muestra: todavía no se trabaja. */
+const esFutura = (fecha: string) => fecha > proximoDiaRepartoART()
+
 /** Sólo lee la foto guardada: la saca el cron, abrir la página no consulta la base de Ventas. */
 export async function getAlertasPedidos(fecha: string): Promise<Result<AlertasPedidosDia>> {
   const profile = await requireAuth()
   if (IS_MISIONES) return { error: "Sólo disponible en Pampeana." }
-  if (!ES_FECHA.test(fecha)) return { error: "Fecha inválida." }
+  if (!ES_FECHA.test(fecha) || esFutura(fecha)) return { error: "Fecha inválida." }
 
   const supabase = await createClient()
 
@@ -101,8 +105,9 @@ export async function getAlertasPedidos(fecha: string): Promise<Result<AlertasPe
     vivas(a, b) || Number(b.detalle.supera_promedio) - Number(a.detalle.supera_promedio) || veces(b) - veces(a))
 
   const conFoto = new Set((mesDias.data ?? []).map((d) => d.fecha_entrega as string))
-  const mes: DiaAlertas[] = Array.from({ length: ultimo }, (_, i) => {
-    const f = `${ym}-${String(i + 1).padStart(2, "0")}`
+  const fechasMes = Array.from({ length: ultimo }, (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`)
+    .filter((f) => !esFutura(f))
+  const mes: DiaAlertas[] = fechasMes.map((f) => {
     const delDia = (mesAlertas.data ?? []).filter((a) => a.fecha_entrega === f)
     return {
       fecha: f,
@@ -142,7 +147,7 @@ export interface MarcaAlerta {
 /** Nunca falla: sin la foto, Priorización sigue andando sin marcas. */
 export async function getMarcasAlertas(fecha: string): Promise<MarcaAlerta[]> {
   await requireAuth()
-  if (IS_MISIONES || !ES_FECHA.test(fecha)) return []
+  if (IS_MISIONES || !ES_FECHA.test(fecha) || esFutura(fecha)) return []
   const supabase = await createClient()
   const { data } = await supabase
     .from("pedidos_alertas").select("id_cliente, tipo")

@@ -3,7 +3,7 @@ import { ArrowLeft, Copy } from "lucide-react"
 import { redirect } from "next/navigation"
 import { getAlertasPedidos } from "@/actions/alertas-pedidos"
 import { IS_MISIONES } from "@/lib/empresa"
-import { hoyArg } from "@/lib/fuera-ruta/sync-chess"
+import { proximoDiaRepartoART } from "@/lib/radar-rechazos/build"
 import { FechaFueraRuta } from "../fuera-de-ruta/fecha-fuera-ruta"
 import { AlertasPedidosClient } from "./alertas-client"
 
@@ -20,7 +20,10 @@ export default async function AlertasPedidosPage({
 }) {
   if (IS_MISIONES) redirect("/indicadores")
   const { fecha: f } = await searchParams
-  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(f ?? "") ? f! : hoyArg()
+  // El 28 se levanta el pedido, el 29 se rutea y el 30 se entrega: la pantalla se abre el 29.
+  // Lo que se rutea hoy es lo último que se muestra: más adelante todavía no se trabaja.
+  const proxima = proximoDiaRepartoART()
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(f ?? "") && f! < proxima ? f! : proxima
   const res = await getAlertasPedidos(fecha)
 
   return (
@@ -40,7 +43,7 @@ export default async function AlertasPedidosPage({
             Posibles duplicados y cantidades fuera de lo normal, antes de rutear. Cada día queda registrado.
           </p>
         </div>
-        <FechaFueraRuta key={fecha} fecha={fecha} />
+        <FechaFueraRuta key={fecha} fecha={fecha} max={proxima} />
       </div>
       {"error" in res ? (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{res.error}</div>
