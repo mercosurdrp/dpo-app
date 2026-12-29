@@ -7,7 +7,7 @@ export const ACARREO_OPERADORES = [
   "30@dpo.local", // Diego Cerbin (maquinista)
   "173@dpo.local", // Pablo Selenzo (maquinista)
   "159@dpo.local", // Ruben Galvez (maquinista, desde 05-11-2026)
-  "135@dpo.local", // German Veidoski
+  "37680790@dpo.local", // Juan Mauricio Farroni (auxiliar desde 04-01-2027, reemplaza a Veidoski)
   "110@dpo.local", // Marcos Sala
 ]
 
@@ -36,7 +36,7 @@ export const MAQUINISTAS_DESCARGA = [
   { email: "173@dpo.local", nombre: "Pablo Selenzo" },
   { email: "159@dpo.local", nombre: "Ruben Galvez" },
   { email: "110@dpo.local", nombre: "Marcos Sala" },
-  { email: "135@dpo.local", nombre: "German Veidoski" },
+  { email: "37680790@dpo.local", nombre: "Juan Farroni" },
 ] as const
 
 export function esMaquinistaDescarga(email?: string | null): boolean {
@@ -86,7 +86,7 @@ export function puedeCargarCil(
 // Quiénes pueden dar el "Ingreso a depósito" (acción reservada): además de los
 // admin, esta lista acotada habilita a personas puntuales sin darles rol admin.
 export const INGRESO_OPERADORES = [
-  "135@dpo.local", // German Veidoski (habilitado para dar ingreso, sigue siendo auditor)
+  "37680790@dpo.local", // Juan Mauricio Farroni (habilitado para dar ingreso, sigue siendo auditor)
   "110@dpo.local", // Marcos Sala (habilitado para dar ingreso, sigue siendo auditor)
 ]
 

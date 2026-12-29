@@ -55,7 +55,8 @@ export const OPERADORES_APERTURA = [
   "Ovejero",
   "Selenzo",
   "Cejas",
-  "Pereyra", // Francisco Pereyra: pickea con el usuario GVEIDOSKI desde el 01-12-2026
+  "Pereyra", // Francisco Pereyra: desde el 01-12-2026 (usuario propio FPEREYRA desde el 29-12)
+  "Perez", // Arian Perez: desde el 10-12-2026 (usuario propio APEREZ desde el 29-12)
 ] as const
 export type OperadorApertura = (typeof OPERADORES_APERTURA)[number]
 
