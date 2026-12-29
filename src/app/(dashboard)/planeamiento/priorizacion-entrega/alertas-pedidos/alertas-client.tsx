@@ -201,14 +201,27 @@ const totalBultos = (ls: LineaPedido[]) => {
   return `${num(b)} bultos`
 }
 
-/** Los pedidos completos del cliente, cada uno en su cuadro. Arriba, lo que disparó la alerta. */
+/**
+ * Los pedidos completos del cliente, cada uno en su cuadro. Los cuadros comparten las
+ * filas (subgrid): un artículo que está en más de un pedido queda a la misma altura en
+ * todos. Primero lo que disparó la alerta; al final, lo que está en un solo pedido.
+ */
 function PedidosDialog({ a, onCerrar }: { a: Alerta; onCerrar: () => void }) {
   const { pedidos } = a.detalle
   const marcados = "repetidos" in a.detalle ? a.detalle.repetidos : a.detalle.lineas_ventas
   const historia = "historia" in a.detalle ? a.detalle.historia : null
   const n = pedidos.length
   const ancho = n === 1 ? "sm:max-w-xl" : n === 2 ? "sm:max-w-5xl" : "sm:max-w-7xl"
-  const columnas = n === 1 ? "" : n === 2 ? "md:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-3"
+  const enPedidos = (art: number) => pedidos.filter((p) => p.lineas.some((l) => l.id_articulo === art)).length
+  const bultosDe = (art: number) =>
+    pedidos.flatMap((p) => p.lineas).reduce((t, l) => t + (l.id_articulo === art ? l.bultos : 0), 0)
+  const articulos = [...new Set(pedidos.flatMap((p) => p.lineas.map((l) => l.id_articulo)))].sort((x, y) =>
+    Number(marcados.includes(y)) - Number(marcados.includes(x)) || enPedidos(y) - enPedidos(x) || bultosDe(y) - bultosDe(x))
+  const comunes = articulos.filter((art) => enPedidos(art) > 1)
+  const propios = pedidos.map((p) =>
+    articulos.filter((art) => enPedidos(art) === 1 && p.lineas.some((l) => l.id_articulo === art)))
+  // Encabezado + comunes + separador + el que más artículos propios tiene.
+  const filas = 2 + comunes.length + Math.max(...propios.map((x) => x.length))
 
   return (
     <Dialog open onOpenChange={(o) => !o && onCerrar()}>
@@ -228,55 +241,72 @@ function PedidosDialog({ a, onCerrar }: { a: Alerta; onCerrar: () => void }) {
             {"repetidos" in a.detalle ? "Repetido en cantidad similar" : "Marcado por Ventas"}
           </p>
         )}
-        <div className={`grid max-h-[70dvh] items-start gap-4 overflow-y-auto ${columnas}`}>
-          {pedidos.map((p) => <CuadroPedido key={p.id_pedido} p={p} marcados={marcados} />)}
+        <div
+          className="grid max-h-[70dvh] content-start gap-x-4 overflow-auto"
+          style={{
+            gridTemplateColumns: `repeat(${n}, minmax(${n > 1 ? "13rem" : "0"}, 1fr))`,
+            gridTemplateRows: `repeat(${filas}, auto)`,
+          }}
+        >
+          {pedidos.map((p, i) => (
+            <CuadroPedido
+              key={p.id_pedido} p={p} filas={filas} marcados={marcados}
+              comunes={comunes} propios={propios[i]}
+              nombre={(art) => pedidos.flatMap((x) => x.lineas).find((l) => l.id_articulo === art)?.articulo ?? ""}
+            />
+          ))}
         </div>
       </DialogContent>
     </Dialog>
   )
 }
 
-/** Un pedido entero. Lo marcado va primero y en el mismo orden en todos, para compararlos de costado. */
-function CuadroPedido({ p, marcados }: { p: PedidoDetalle; marcados: number[] }) {
-  const orden = (art: number) => {
-    const i = marcados.indexOf(art)
-    return i < 0 ? marcados.length : i
+function CuadroPedido({
+  p, filas, marcados, comunes, propios, nombre,
+}: {
+  p: PedidoDetalle
+  filas: number
+  marcados: number[]
+  comunes: number[]
+  propios: number[]
+  nombre: (art: number) => string
+}) {
+  const fila = (art: number) => {
+    const lineas = p.lineas.filter((l) => l.id_articulo === art)
+    const tono = lineas.length === 0 ? "text-slate-400" : marcados.includes(art) ? "bg-amber-100 font-medium" : ""
+    return (
+      <li key={art} className={`flex items-center justify-between gap-3 border-t border-slate-200 px-3 py-1.5 ${tono}`}>
+        <span>{nombre(art)}</span>
+        <span className="shrink-0 whitespace-nowrap tabular-nums">
+          {lineas.length > 0 ? cantidad(lineas) : <span aria-label="No está en este pedido">—</span>}
+        </span>
+      </li>
+    )
   }
-  const filas = [...new Set(p.lineas.map((l) => l.id_articulo))]
-    .map((art) => {
-      const lineas = p.lineas.filter((l) => l.id_articulo === art)
-      return { art, lineas, bultos: lineas.reduce((s, l) => s + l.bultos, 0) }
-    })
-    .sort((x, y) => orden(x.art) - orden(y.art) || y.bultos - x.bultos)
 
   return (
-    <section className="overflow-hidden rounded-lg border border-slate-300">
-      <header className="flex items-start justify-between gap-3 border-b border-slate-300 bg-slate-50 px-3 py-2">
+    <section
+      className="grid grid-rows-subgrid rounded-lg border border-slate-300 bg-white text-sm text-slate-800"
+      style={{ gridRow: `span ${filas}` }}
+    >
+      <header className="sticky top-0 z-10 flex flex-wrap items-start justify-between gap-x-3 rounded-t-lg bg-slate-50 px-3 py-2">
         <div>
           <h3 className="font-semibold text-slate-900">Pedido {nroPedido(p)}</h3>
           <p className="text-xs text-muted-foreground">{p.origen}</p>
         </div>
-        <div className="text-right tabular-nums">
+        <div className="grow text-right tabular-nums">
           <p className="font-semibold text-slate-900">{totalBultos(p.lineas)}</p>
           <p className="text-xs text-muted-foreground">{pesos(p.importe)} sin impuestos</p>
         </div>
       </header>
-      <table className="w-full text-sm">
-        <thead className="text-xs text-slate-500">
-          <tr>
-            <th className="px-3 py-1.5 text-left font-medium">Artículo</th>
-            <th className="px-3 py-1.5 text-right font-medium">Bultos</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filas.map((f) => (
-            <tr key={f.art} className={`border-t border-slate-100 ${marcados.includes(f.art) ? "bg-amber-100 font-medium" : ""}`}>
-              <td className="px-3 py-1.5 text-slate-800">{f.lineas[0].articulo}</td>
-              <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums">{cantidad(f.lineas)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ul className="contents">
+        {comunes.map(fila)}
+        <li className={comunes.length > 0 && propios.length > 0
+          ? "border-t border-slate-300 bg-slate-50 px-3 py-1 text-xs text-slate-600" : ""}>
+          {comunes.length > 0 && propios.length > 0 && "Sólo en este pedido"}
+        </li>
+        {propios.map(fila)}
+      </ul>
     </section>
   )
 }
