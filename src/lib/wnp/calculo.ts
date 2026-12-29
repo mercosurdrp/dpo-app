@@ -45,6 +45,13 @@ export const LEGAJOS_WNP_OPERARIOS = [
   30, 107, 110, 112, 135, 36467481, 43907801, 425283564,
 ] as const
 
+/**
+ * Último día trabajado (inclusive) de quien se fue: después no suma horas, ni
+ * siquiera la jornada teórica. 135 = German Veidoski.
+ * Espejo de WNP_ULTIMO_DIA en deposito-dashboard (api/index.py).
+ */
+const WNP_ULTIMO_DIA: Record<number, string> = { 135: "2026-12-19" }
+
 /** Supervisor de Almacén (Altube Esteban): no ficha, jornada teórica. */
 export const LEGAJO_WNP_SUPERVISOR = 201
 
@@ -191,6 +198,7 @@ export function calcularHorasDia(
   const nombre = (legajo: number) => nombrePorLegajo[legajo] ?? `Legajo ${legajo}`
 
   for (const legajo of LEGAJOS_WNP_OPERARIOS) {
+    if (fecha > (WNP_ULTIMO_DIA[legajo] ?? "9999-12-31")) continue
     const motivo = ausentePorFecha.get(`${fecha}|${legajo}`)
     if (motivo !== undefined) {
       personas.push({
