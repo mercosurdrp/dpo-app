@@ -27,7 +27,7 @@ import {
 
 const pesos = (n: number) => `$ ${n.toLocaleString("es-AR", { maximumFractionDigits: 0 })}`
 /** Los del cron (`vercel.json`). */
-const HORARIOS_FOTO = "La foto se saca a las 7:50, 11:50, 15:50 y 18:50."
+const HORARIOS_FOTO = "La foto se saca a las 7:00, 7:50, 11:50, 15:50 y 18:50."
 const INICIAL_DOW = ["D", "L", "M", "X", "J", "V", "S"]
 
 type Alerta = AlertaDuplicado | AlertaAtipico
