@@ -28,6 +28,19 @@ import {
   type AreaPresupuesto,
   type EstadoPaquete,
 } from "@/lib/presupuesto/formulacion"
+import {
+  PLANTAS,
+  PRODUCTO_LABELS,
+  PRODUCTOS,
+  RUBRO_FLETE,
+  RUBRO_RDF,
+  calcularAcarreo,
+  leerSupuestos,
+  lineasDelCalculo,
+  validarSupuestos,
+  type SupuestosAcarreo,
+} from "@/lib/presupuesto/acarreo-calculos"
+import { describirCambio, type CambioHistorial } from "@/lib/presupuesto/historial"
 import { listInversiones } from "@/actions/presupuesto-inversiones"
 import type { InversionConDetalle, Profile } from "@/types/database"
 
@@ -109,6 +122,12 @@ export interface FormulacionData {
   usuarios: { id: string; nombre: string }[]
   /** Inversiones del año (módulo Inversiones): las del paquete y las sin paquete. */
   inversiones: InversionConDetalle[]
+  /** Supuestos del cálculo de Acarreo (los de fábrica si nunca se guardaron). */
+  acarreo: {
+    supuestos: SupuestosAcarreo
+    guardadoAt: string | null
+    guardadoPor: string | null
+  }
 }
 
 // =============================================
@@ -266,6 +285,16 @@ export async function getFormulacion(anio: number): Promise<Result<FormulacionDa
       }))
     }
 
+    // Si la tabla todavía no existe (migración sin aplicar) van los de fábrica.
+    const pqAcarreo = paquetes.find((p) => p.area === "acarreo")
+    const { data: calc } = pqAcarreo
+      ? await supabase
+          .from("presupuesto_form_calculos")
+          .select("supuestos, updated_at, updated_by")
+          .eq("paquete_id", pqAcarreo.id)
+          .maybeSingle()
+      : { data: null }
+
     const rubrosPorArea = Object.fromEntries(
       AREAS.map((a) => [a, [] as string[]]),
     ) as Record<AreaPresupuesto, string[]>
@@ -310,6 +339,12 @@ export async function getFormulacion(anio: number): Promise<Result<FormulacionDa
         esGestor: esGestor(perfil),
         usuarios: (usrRes.data ?? []) as { id: string; nombre: string }[],
         inversiones: "data" in invRes ? invRes.data : [],
+        acarreo: {
+          supuestos: leerSupuestos(calc?.supuestos),
+          guardadoAt: calc?.updated_at ?? null,
+          guardadoPor:
+            (usrRes.data ?? []).find((u: { id: string }) => u.id === calc?.updated_by)?.nombre ?? null,
+        },
       },
     }
   } catch (err) {
@@ -467,6 +502,153 @@ export async function eliminarLinea(id: string): Promise<Result<true>> {
     return { data: true }
   } catch (err) {
     return { error: mensajeError(err, "Error eliminando la línea") }
+  }
+}
+
+// =============================================
+// De dónde sale: supuestos de Acarreo e historial
+// =============================================
+
+export async function guardarSupuestosAcarreo(
+  paqueteId: string,
+  supuestos: SupuestosAcarreo,
+): Promise<Result<true>> {
+  try {
+    const perfil = await requireAuth()
+    const supabase = await createClient()
+    const pq = await cargarPaquete(supabase, paqueteId)
+    if (pq.area !== "acarreo") return { error: "Estos supuestos son del paquete Acarreo" }
+    const bloqueo = puedeEditarLineas(perfil, pq)
+    if (bloqueo) return { error: bloqueo }
+    const limpio = leerSupuestos(supuestos)
+    const invalido = validarSupuestos(limpio)
+    if (invalido) return { error: invalido }
+
+    const { error } = await supabase.from("presupuesto_form_calculos").upsert(
+      {
+        paquete_id: paqueteId,
+        supuestos: limpio,
+        updated_by: perfil.id,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "paquete_id" },
+    )
+    if (error) return { error: error.message }
+    revalidatePath(PATH)
+    return { data: true }
+  } catch (err) {
+    return { error: mensajeError(err, "Error guardando los supuestos") }
+  }
+}
+
+/**
+ * Pasa el cálculo guardado a las líneas del paquete: reemplaza TODAS las líneas
+ * de flete y de RDF por una de cada una por planta.
+ */
+export async function pasarAcarreoAlPresupuesto(paqueteId: string): Promise<Result<true>> {
+  try {
+    const perfil = await requireAuth()
+    const supabase = await createClient()
+    const pq = await cargarPaquete(supabase, paqueteId)
+    if (pq.area !== "acarreo") return { error: "Este cálculo es del paquete Acarreo" }
+    const bloqueo = puedeEditarLineas(perfil, pq)
+    if (bloqueo) return { error: bloqueo }
+
+    const [calcRes, volRes, viejasRes] = await Promise.all([
+      supabase
+        .from("presupuesto_form_calculos")
+        .select("supuestos")
+        .eq("paquete_id", paqueteId)
+        .maybeSingle(),
+      supabase
+        .from("presupuesto_form_lineas")
+        .select("detalle, q, paquete:presupuesto_form_paquetes!inner(anio)")
+        .eq("tipo", "volumen")
+        .eq("paquete.anio", pq.anio),
+      supabase
+        .from("presupuesto_form_lineas")
+        .select("id")
+        .eq("paquete_id", paqueteId)
+        .in("rubro", [RUBRO_FLETE, RUBRO_RDF]),
+    ])
+    const fallo = calcRes.error ?? volRes.error ?? viejasRes.error
+    if (fallo) return { error: fallo.message }
+
+    const supuestos = leerSupuestos(calcRes.data?.supuestos)
+    const volumen = (volRes.data ?? []).map((l: { detalle: string | null; q: unknown }) => ({
+      detalle: l.detalle,
+      q: arr12(l.q),
+    }))
+    const nuevas = lineasDelCalculo(calcularAcarreo(volumen, supuestos), supuestos)
+    if (nuevas.length === 0) return { error: "Ventas todavía no cargó el volumen" }
+
+    // Primero el alta y después la baja: si algo falla, no se pierde lo cargado.
+    const { data: altas, error: errAlta } = await supabase
+      .from("presupuesto_form_lineas")
+      .insert(
+        nuevas.map((l, i) => ({
+          ...l,
+          paquete_id: paqueteId,
+          tipo: "gasto",
+          orden: i,
+          updated_by: perfil.id,
+        })),
+      )
+      .select("id")
+    if (errAlta) return { error: errAlta.message }
+
+    const viejas = (viejasRes.data ?? []).map((l: { id: string }) => l.id)
+    if (viejas.length > 0) {
+      const { error: errBaja } = await supabase
+        .from("presupuesto_form_lineas")
+        .delete()
+        .in("id", viejas)
+      if (errBaja) {
+        await supabase
+          .from("presupuesto_form_lineas")
+          .delete()
+          .in("id", (altas ?? []).map((l: { id: string }) => l.id))
+        return { error: errBaja.message }
+      }
+    }
+    revalidatePath(PATH)
+    return { data: true }
+  } catch (err) {
+    return { error: mensajeError(err, "Error pasando el cálculo al presupuesto") }
+  }
+}
+
+/** Últimos cambios del paquete, del más nuevo al más viejo. */
+export async function getHistorialPaquete(
+  paqueteId: string,
+  limite = 200,
+): Promise<Result<CambioHistorial[]>> {
+  try {
+    await requireAuth()
+    const supabase = await createClient()
+    const { data, error } = await supabase
+      .from("presupuesto_form_historial")
+      .select("id, origen, accion, antes, despues, usuario_id, created_at")
+      .eq("paquete_id", paqueteId)
+      .order("id", { ascending: false })
+      .limit(limite)
+    if (error) return { error: "El historial todavía no está activo: falta aplicar la migración." }
+    const filas = data ?? []
+    const ids = [...new Set(filas.map((f: { usuario_id: string | null }) => f.usuario_id).filter(Boolean))] as string[]
+    const { data: usuarios } = ids.length
+      ? await supabase.from("profiles").select("id, nombre").in("id", ids)
+      : { data: [] }
+    const nombres = new Map(
+      (usuarios ?? []).map((u: { id: string; nombre: string }) => [u.id, u.nombre] as const),
+    )
+    return {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      data: filas.map((f: any) =>
+        describirCambio({ ...f, usuario: nombres.get(f.usuario_id) ?? null }),
+      ),
+    }
+  } catch (err) {
+    return { error: mensajeError(err, "Error leyendo el historial") }
   }
 }
 
@@ -647,11 +829,36 @@ export async function exportarFormulacion(
       [],
       ["Driver", "Unidad", ...MESES_CORTOS, "Total", "Cálculo"],
     ]
-    for (const d of driversOperativos(lineas.filter((l) => l.tipo === "volumen"))) {
+    const lineasVolumen = lineas.filter((l) => l.tipo === "volumen")
+    const { supuestos } = res.data.acarreo
+    const acarreo = calcularAcarreo(lineasVolumen, supuestos)
+    for (const d of driversOperativos(lineasVolumen, acarreo)) {
       const m = d.meses.map((v) => Math.round(v))
       drivers.push([d.label, d.unidad, ...m, sumar(m), d.nota])
     }
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(drivers), "DRIVERS")
+
+    // Cálculo de Acarreo: del volumen a viajes por planta, RDF y flete
+    const calc: (string | number | null)[][] = [
+      [`ACARREO ${anio}: DE DÓNDE SALE`],
+      [],
+      ["Producto", "HL por equipo", ...MESES_CORTOS, "Total"],
+    ]
+    for (const p of PRODUCTOS) {
+      calc.push([`HL ${PRODUCTO_LABELS[p]}`, supuestos.hlEquipo[p], ...acarreo.hl[p], sumar(acarreo.hl[p])])
+    }
+    calc.push([], ["Planta", "Dato", ...MESES_CORTOS, "Total"])
+    for (const p of acarreo.plantas) {
+      calc.push([p.nombre, "Viajes", ...p.viajes, sumar(p.viajes)])
+      calc.push([null, "RDF por viaje", ...p.rdfViaje])
+      calc.push([null, "Flete por viaje", ...p.fleteViaje])
+      calc.push([null, "RDF", ...p.rdf, sumar(p.rdf)])
+      calc.push([null, "Flete", ...p.flete, sumar(p.flete)])
+    }
+    calc.push([
+      `${PLANTAS.length} plantas`, "Saldo (RDF − flete)", ...acarreo.saldo, sumar(acarreo.saldo),
+    ])
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(calc), "ACARREO CALCULOS")
 
     // Inversiones (CAPEX) del año, por paquete: las mismas del módulo Inversiones
     const inv: (string | number | null)[][] = [

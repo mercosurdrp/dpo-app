@@ -222,39 +222,9 @@ export const FACTORES_OPERATIVOS = {
   pctDistribuido: 0.8,
 }
 
-/**
- * Viajes de acarreo reales 2026 (base Acarreo, tabla `viajes`, al 14/12/2026),
- * todos con flete propio: las entregas directas ya no se presupuestan
- * (Sebastián, 18/12/2026). Enero–noviembre; diciembre estaba incompleto.
- *
- * - Retornable = planta ZARATE, que sólo carga cerveza litro (26 paletas).
- * - No retornable = el resto de las plantas (cerveza no retornable, UNG,
- *   aguas, etc., 24 paletas).
- *
- * El volumen base es el del archivo «PRESUPUESTO VOLUMEN 2027 V3», hoja BASE
- * (ene–oct 2026 real, nov 2026 proyectado): la misma base contra la que Ventas
- * calculó el 2027.
- */
-export const VIAJES_ACARREO_2026 = {
-  retornable: [42, 40, 41, 28, 24, 27, 38, 28, 35, 24, 26],
-  noRetornable: [25, 25, 32, 23, 26, 20, 19, 16, 23, 23, 28],
-  hlCervezaBase: [8410.565, 7623.522, 6839.426, 7182.713, 4835.169, 5995.129, 6774.409, 5940.707, 6861.148, 5389.734, 5677.889],
-  hlTotalBase: [13029.162, 10879.824, 11593.762, 12592.146, 9965.856, 9025.856, 10723.385, 9752.754, 10749.536, 9348.516, 10078.04],
-}
-
 /** Una línea de volumen es cerveza (preventa o especial) si lo dice su categoría. */
 export function esVolumenCerveza(detalle: string | null): boolean {
   return /CERVEZA/i.test(detalle ?? "")
-}
-
-/**
- * Viajes del mes = viajes reales 2026 × (HL del año ÷ HL base 2026 del mismo
- * mes). Diciembre 2026 está incompleto: usa la relación viajes / HL de
- * enero–noviembre 2026. Viajes enteros.
- */
-export function viajesAcarreo(hl: number[], viajes2026: number[], hlBase: number[]): number[] {
-  const porHl = sumar(viajes2026) / sumar(hlBase)
-  return hl.map((v, i) => Math.round(i < 11 ? (hlBase[i] ? viajes2026[i] * (v / hlBase[i]) : 0) : v * porHl))
 }
 
 export interface DriverOperativo {
@@ -272,6 +242,8 @@ export function esVolumenEspecial(detalle: string | null): boolean {
 
 export function driversOperativos(
   volumen: { detalle: string | null; q: number[] }[],
+  /** Viajes de acarreo del cálculo del paquete (`calcularAcarreo`). */
+  acarreo: { retornable: number[]; noRetornable: number[] },
   f = FACTORES_OPERATIVOS,
 ): DriverOperativo[] {
   const hlEsp = sumarMeses(volumen.filter((l) => esVolumenEspecial(l.detalle)).map((l) => l.q))
@@ -280,8 +252,6 @@ export function driversOperativos(
   const bultos = hl.map((v) => v * f.bultosPorHl)
   const pickeo = hlPrev.map((v) => v * f.bultosPorHl)
   const pallets = hl.map((v) => v / f.hlPorPallet)
-  const hlCerveza = sumarMeses(volumen.filter((l) => esVolumenCerveza(l.detalle)).map((l) => l.q))
-  const v26 = VIAJES_ACARREO_2026
   const pct = Math.round(f.pctDistribuido * 100)
   return [
     { clave: "hl", label: "HL totales", unidad: "HL", meses: hl, nota: "Volumen de Ventas" },
@@ -291,7 +261,7 @@ export function driversOperativos(
     { clave: "pickeo", label: "Bultos a pickear", unidad: "bultos", meses: pickeo, nota: "Sólo preventa: la venta especial sale en pallets completos" },
     { clave: "pallets", label: "Pallets a recibir", unidad: "pallets", meses: pallets, nota: `HL ÷ ${f.hlPorPallet} HL por pallet (incluye la venta especial)` },
     { clave: "retiros", label: "Retiros de acarreo", unidad: "camiones", meses: pallets.map((v) => v / f.palletsPorRetiro), nota: `Pallets ÷ ${f.palletsPorRetiro} por camión` },
-    { clave: "viajes_retornable", label: "Viajes acarreo retornable", unidad: "viajes", meses: viajesAcarreo(hlCerveza, v26.retornable, v26.hlCervezaBase), nota: "Zárate (litro), flete propio: real 2026 × crecimiento de la cerveza; dic por viajes/HL 2026" },
-    { clave: "viajes_no_retornable", label: "Viajes acarreo no retornable", unidad: "viajes", meses: viajesAcarreo(hl, v26.noRetornable, v26.hlTotalBase), nota: "Resto de las plantas, flete propio: real 2026 × crecimiento del volumen total; dic por viajes/HL 2026" },
+    { clave: "viajes_retornable", label: "Viajes acarreo retornable", unidad: "viajes", meses: acarreo.retornable, nota: "Zárate: HL de cerveza retornable ÷ HL por equipo (paquete Acarreo, «De dónde sale»)" },
+    { clave: "viajes_no_retornable", label: "Viajes acarreo no retornable", unidad: "viajes", meses: acarreo.noRetornable, nota: "Latas, UNG y aguas: HL ÷ HL por equipo (paquete Acarreo, «De dónde sale»)" },
   ]
 }

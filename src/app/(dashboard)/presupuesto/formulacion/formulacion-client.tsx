@@ -63,6 +63,8 @@ import { eliminarInversion } from "@/actions/presupuesto-inversiones"
 import { getSignedUrl } from "@/actions/presupuesto"
 import { abrirArchivo as abrirArchivoEnVisor } from "@/lib/abrir-archivo"
 import type { InversionConDetalle } from "@/types/database"
+import { calcularAcarreo, type SupuestosAcarreo } from "@/lib/presupuesto/acarreo-calculos"
+import { DeDondeSale } from "./de-donde-sale"
 import { LineaDialog } from "./linea-dialog"
 import { fmt$, fmtC, fmtM, fmtN, fmtPct } from "./formato"
 
@@ -439,7 +441,11 @@ export function FormulacionClient({ data, anioSugerido }: Props) {
               </span>
             </summary>
             <div className="space-y-4 px-4 pb-4">
-              <DriversCard anio={anio} volumen={lineas.filter((l) => l.tipo === "volumen")} />
+              <DriversCard
+                anio={anio}
+                volumen={lineas.filter((l) => l.tipo === "volumen")}
+                supuestos={data.acarreo.supuestos}
+              />
               <InflacionCard anio={anio} pct={data.inflacionPct} editable={esGestor} onSaved={refrescar} />
             </div>
           </details>
@@ -480,11 +486,13 @@ function Variacion({ nuevo, previo }: { nuevo: number; previo: number | null }) 
 function DriversCard({
   anio,
   volumen,
+  supuestos,
 }: {
   anio: number
   volumen: LineaFormulacion[]
+  supuestos: SupuestosAcarreo
 }) {
-  const filas = driversOperativos(volumen)
+  const filas = driversOperativos(volumen, calcularAcarreo(volumen, supuestos))
   const f = FACTORES_OPERATIVOS
   return (
     <section className="rounded-xl border bg-white p-4">
@@ -529,8 +537,8 @@ function DriversCard({
       <p className="mt-2 text-[11px] text-muted-foreground">
         Factores 2026: {f.bultosPorHl} bultos por HL (ene–oct) · {f.hlPorPallet} HL por pallet y{" "}
         {f.palletsPorRetiro} pallets por camión (Recepción de acarreo, jun–oct) · a distribuir{" "}
-        {Math.round(f.pctDistribuido * 100)} %. Viajes de acarreo: reales 2026 de la base de
-        Acarreo, todos con flete propio (sin entregas directas). Los viajes de reparto los carga
+        {Math.round(f.pctDistribuido * 100)} %. Viajes de acarreo: salen del cálculo del
+        paquete Acarreo, todos con flete propio (sin entregas directas). Los viajes de reparto los carga
         Flota/Entrega en su paquete.
       </p>
     </section>
@@ -646,6 +654,7 @@ function PaquetePanel({
   const gastos = lineas.filter((l) => l.tipo === "gasto")
   const volumen = lineas.filter((l) => l.tipo === "volumen")
 
+  const [vista, setVista] = useState<"presupuesto" | "calculos">("presupuesto")
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set())
   const [verTodos, setVerTodos] = useState(false)
   const [buscar, setBuscar] = useState("")
@@ -810,6 +819,36 @@ function PaquetePanel({
         </p>
       )}
 
+      <div className="flex gap-1 border-b" role="tablist">
+        {([["presupuesto", "Presupuesto"], ["calculos", "De dónde sale"]] as const).map(([v, t]) => (
+          <button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={vista === v}
+            onClick={() => setVista(v)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${
+              vista === v
+                ? "border-blue-600 text-blue-700"
+                : "border-transparent text-muted-foreground hover:text-slate-900"
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {vista === "calculos" && (
+        <DeDondeSale
+          data={data}
+          paquete={paquete}
+          lineas={lineas}
+          bloqueado={bloqueado}
+          onSaved={onSaved}
+        />
+      )}
+
+      {vista === "presupuesto" && (<>
       {!bloqueado && gastos.length === 0 && (
         <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
           <p className="font-medium">Cómo se carga</p>
@@ -1045,6 +1084,7 @@ function PaquetePanel({
         onSaved={onSaved}
         ejecutar={ejecutar}
       />
+      </>)}
 
       {dialogo && (
         <LineaDialog
