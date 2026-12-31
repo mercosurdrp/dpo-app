@@ -15,7 +15,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { CheckCircle2, SearchX } from "lucide-react"
+import { CheckCircle2, Loader2, SearchX } from "lucide-react"
+import { delAnioOAbiertos } from "@/lib/anio"
+import { getCostosMantenimiento } from "@/actions/mantenimiento-vehiculos"
+import { getFlotaKpiSeriesExtra } from "@/actions/flota-indicadores"
 import type {
   FlotaKpi,
   FlotaKpiConDetalle,
@@ -42,7 +45,7 @@ import {
   DetalleKpiDialog,
   DetallePlanDialog,
 } from "./_components/indicadores/dialogs"
-import { FiltrosIndicadoresBar, useFiltrosIndicadores } from "./_components/indicadores/filtros"
+import { FiltrosIndicadoresBar, useAnioIndicadores, useFiltrosIndicadores } from "./_components/indicadores/filtros"
 import { fmtMesNombre } from "./_components/indicadores/formato"
 import {
   DESTINO_KPI,
@@ -58,11 +61,15 @@ import { KpiTarjeta, type AccionesTarjeta } from "./_components/indicadores/tarj
 import {
   aplicarFiltros,
   contarFacetas,
+  esAnioCerrado,
   evaluarKpis,
   filtrosActivos,
   useSeriesKpi,
   type KpiVista,
 } from "./_components/indicadores/vistas"
+
+const SIN_SERIES: Partial<Record<FlotaKpi, PuntoSerieKpi[]>> = {}
+const SIN_COSTOS: CostosMantenimiento = { costoMes: 0, costoYTD: 0, porMes: [] }
 
 interface Props {
   estados: EstadoPlanVehiculo[]
@@ -87,18 +94,66 @@ interface Props {
 }
 
 export function IndicadoresFlota(props: Props) {
-  const { metas, planes, puedeEditar, esAdmin, onNavegar } = props
+  const { metas, planes: todosLosPlanes, puedeEditar, esAdmin, onNavegar } = props
   const router = useRouter()
   const [, startTransition] = useTransition()
   const refresh = useCallback(() => startTransition(() => router.refresh()), [router])
 
-  const { hoy, mesActual, meses, series, calcDisp } = useSeriesKpi(props)
+  const { anio, setAnio } = useAnioIndicadores()
+  const cerrado = esAnioCerrado(anio)
+
+  // La página trae el año en curso; los cerrados se piden recién al elegirlos.
+  const [otroAnio, setOtroAnio] = useState<{
+    anio: number
+    extraSeries: Props["extraSeries"]
+    costos: CostosMantenimiento
+    error: string | null
+  } | null>(null)
+  useEffect(() => {
+    if (!cerrado) return
+    let vigente = true
+    Promise.all([getFlotaKpiSeriesExtra(anio), getCostosMantenimiento(anio)])
+      .then(([s, c]) => {
+        if (!vigente) return
+        setOtroAnio({
+          anio,
+          extraSeries: "data" in s ? s.data : {},
+          costos: "data" in c ? c.data : SIN_COSTOS,
+          error: "error" in s ? s.error : "error" in c ? c.error : null,
+        })
+      })
+      .catch(() => {
+        if (vigente)
+          setOtroAnio({ anio, extraSeries: {}, costos: SIN_COSTOS, error: "sin conexión" })
+      })
+    return () => {
+      vigente = false
+    }
+  }, [anio, cerrado])
+  const delAnio = otroAnio?.anio === anio ? otroAnio : null
+  const cargando = cerrado && !delAnio
+
+  const { hoy, mesActual, meses, series, calcDisp } = useSeriesKpi(
+    cerrado
+      ? {
+          ...props,
+          extraSeries: delAnio?.extraSeries ?? SIN_SERIES,
+          costos: delAnio?.costos ?? SIN_COSTOS,
+        }
+      : props,
+    anio
+  )
+  // Los planes del año; en el que corre siguen a la vista los abiertos de antes.
+  const planes = useMemo(
+    () => delAnioOAbiertos(todosLosPlanes, anio, (p) => p.estado !== "cerrado"),
+    [todosLosPlanes, anio]
+  )
   const { foco, setFoco, filtros, set, limpiar } = useFiltrosIndicadores(meses)
 
   const metaBy = useMemo(() => new Map(metas.map((m) => [m.kpi, m])), [metas])
   const vistas = useMemo(
-    () => evaluarKpis({ defs: KPI_DEFS, series, metaBy, planes, meses, mesActual, foco }),
-    [series, metaBy, planes, meses, mesActual, foco]
+    () => evaluarKpis({ defs: KPI_DEFS, series, metaBy, planes: todosLosPlanes, meses, mesActual, foco }),
+    [series, metaBy, todosLosPlanes, meses, mesActual, foco]
   )
   const visibles = useMemo(() => aplicarFiltros(vistas, filtros), [vistas, filtros])
   const facetas = useMemo(() => contarFacetas(vistas, filtros), [vistas, filtros])
@@ -217,11 +272,25 @@ export function IndicadoresFlota(props: Props) {
         hoy={hoy}
         mesActual={mesActual}
         foco={foco}
+        anioCerrado={cerrado ? anio : null}
         onIrA={irA}
         onIrPlanes={irPlanes}
       />
 
+      {cargando && (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+          <Loader2 className="size-4 animate-spin" aria-hidden /> Calculando {anio}…
+        </p>
+      )}
+      {delAnio?.error && (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          No se pudieron cargar todos los indicadores de {anio}: {delAnio.error}
+        </p>
+      )}
+
       <FiltrosIndicadoresBar
+        anio={anio}
+        setAnio={setAnio}
         meses={meses}
         mesActual={mesActual}
         foco={foco}

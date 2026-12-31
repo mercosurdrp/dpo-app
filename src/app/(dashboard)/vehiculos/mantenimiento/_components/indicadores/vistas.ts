@@ -40,10 +40,8 @@ import {
   type EstadoKpi,
   type MotivoSinJuzgar,
 } from "./estado-kpi"
-import { hoyAR, pad, ultimosMeses } from "./formato"
-
-/** Meses de historia que muestra el tablero (2 cerrados + el actual). */
-export const MESES_TENDENCIA = 3
+import { anioEnCurso, mesesDelTablero } from "@/lib/anio"
+import { hoyAR, pad } from "./formato"
 
 export interface PuntoSerie {
   ym: string
@@ -79,10 +77,10 @@ export interface DatosSeries {
  * en vivo, costos desde `porMes`, KPIs foto desde snapshots (el mes en curso en
  * vivo) y el resto desde el server.
  */
-export function useSeriesKpi(d: DatosSeries) {
+export function useSeriesKpi(d: DatosSeries, anio: number) {
   const hoy = hoyAR()
   const mesActual = hoy.slice(0, 7)
-  const meses = useMemo(() => ultimosMeses(`${mesActual}-01`, MESES_TENDENCIA), [mesActual])
+  const meses = useMemo(() => mesesDelTablero(anio), [anio])
 
   const {
     estados, programacion, documentos, costos, mantenimientos, unidades, diasRuteo,
@@ -215,9 +213,14 @@ export function useSeriesKpi(d: DatosSeries) {
         kpi,
         meses.map((ym) => {
           const p = byYm.get(ym)
+          // El valor del pañol es una foto de hoy: los meses cerrados salen de
+          // los snapshots.
+          const valor =
+            p?.valor ??
+            (kpi === "valor_stock_panol" ? snapBy.get(`${kpi}|${ym}`) : null)
           return {
             ym,
-            valor: p?.valor != null ? Number(p.valor) : null,
+            valor: valor != null ? Number(valor) : null,
             parcial: ym === mesActual,
             n: p?.n ?? null,
             nTotal: p?.nTotal ?? null,
@@ -267,6 +270,9 @@ export interface KpiVista {
   faltaPlan: boolean
 }
 
+/** Años con tablero, para el selector. */
+export const esAnioCerrado = (anio: number) => anio < anioEnCurso()
+
 /** "auto" = cada PI en su mes natural (ver `mesPrincipal`). */
 export type MesFoco = "auto" | string
 
@@ -276,9 +282,14 @@ export type MesFoco = "auto" | string
  * Con foco "auto", los acumulativos muestran el último mes CERRADO —su mes en
  * curso no se puede juzgar y un número grande gris no le dice nada a nadie—, y
  * el resto muestra el mes en curso. Con un mes elegido, todos muestran ese mes.
- * Los PI sin serie siempre muestran la foto actual.
+ * Los PI sin serie muestran la foto actual, que en un año cerrado no existe.
  */
 function mesPrincipal(def: KpiDef, foco: MesFoco, meses: string[], mesActual: string) {
+  // Año cerrado: todo se lee en su último mes, salvo que se elija otro.
+  if (!meses.includes(mesActual))
+    return foco !== "auto" && def.conSerie && meses.includes(foco)
+      ? foco
+      : (meses[meses.length - 1] ?? mesActual)
   if (!def.conSerie) return mesActual
   if (foco !== "auto" && meses.includes(foco)) return foco
   if (def.acumulativo) return meses[meses.length - 2] ?? mesActual

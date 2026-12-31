@@ -4,6 +4,7 @@
  * La auth la resuelve `getDatosDimensionamiento()` (requireAuth + gate Pampeana).
  */
 import { NextResponse, type NextRequest } from "next/server"
+import { anioDeParam } from "@/lib/anio"
 import { construirHistorico, type SectorHistorico } from "./_data"
 import { renderHistoricoPdf } from "./_render"
 
@@ -14,9 +15,11 @@ export async function GET(req: NextRequest) {
   const raw = req.nextUrl.searchParams.get("sector")
   const sector: SectorHistorico = raw === "almacen" ? "almacen" : "flota"
 
+  const anio = anioDeParam(req.nextUrl.searchParams.get("anio") ?? undefined)
+
   let pdf: Buffer
   try {
-    const payload = await construirHistorico(sector)
+    const payload = await construirHistorico(sector, anio)
     pdf = await renderHistoricoPdf(payload)
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Error generando el PDF"
@@ -28,7 +31,7 @@ export async function GET(req: NextRequest) {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="dimensionamiento-ene-jun-${sector}.pdf"`,
+      "Content-Disposition": `attachment; filename="dimensionamiento-ene-jun-${anio}-${sector}.pdf"`,
       "Cache-Control": "private, no-store",
     },
   })

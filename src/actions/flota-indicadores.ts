@@ -4,6 +4,7 @@
 // acción por KPI + mes. Planes: clon del patrón TML/TI (tml-plan-accion.ts)
 // con discriminador `kpi`.
 
+import { anioEnCurso, hoyArgentina, mesesDelTablero } from "@/lib/anio"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth, requireRole } from "@/lib/session"
 import {
@@ -334,6 +335,13 @@ function esDefectoAnticipableCil(it: ItemChecklist): boolean {
   return Object.values(FAMILIAS_DEFECTO_CIL).some((test) => test(it))
 }
 
+/**
+ * Primer mes con checklists y con cargas de combustible en la app. Antes no hay
+ * con qué medir: esos meses van sin dato, no en cero.
+ */
+const INICIO_CHECKLIST = "2026-04"
+const INICIO_COMBUSTIBLE = "2026-04"
+
 /** Factor de emisión gasoil (kg CO2 por litro), estándar ABI/GOP. */
 const CO2_KG_POR_LITRO = 2.68
 
@@ -343,25 +351,8 @@ const pad2 = (n: number) => String(n).padStart(2, "0")
 const fmtPesos = (n: number) =>
   `$${Math.round(n).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`
 
-/** Últimos 3 meses ARG como "YYYY-MM" (2 cerrados + el actual). */
-function meses3Argentina(): string[] {
-  const s = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Argentina/Buenos_Aires",
-    year: "numeric",
-    month: "2-digit",
-  }).format(new Date())
-  const year = Number(s.slice(0, 4))
-  const mes = Number(s.slice(5, 7))
-  const out: string[] = []
-  for (let i = 2; i >= 0; i--) {
-    const d = new Date(year, mes - 1 - i, 1)
-    out.push(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}`)
-  }
-  return out
-}
-
 /**
- * PIs del pilar Flota 1.3 calculados por mes (últimos 3):
+ * PIs del pilar Flota 1.3 calculados por mes, para el año pedido:
  *  - checklist_deteccion: % de OTs correctivas del mes con defecto detectado
  *    en el checklist del mismo dominio dentro de los 15 días previos.
  *  - checklist_resolucion: días promedio entre el defecto y su plan resuelto
@@ -369,19 +360,22 @@ function meses3Argentina(): string[] {
  *  - cil_defectos_anticipables (4.1): defectos de las familias que el CIL
  *    previene (fluidos, luces, soldaduras), por mes.
  *
- * Todas se recalculan desde el dato crudo en cada request, así que los tres
+ * Todas se recalculan desde el dato crudo en cada request, así que los
  * meses vienen siempre completos — a diferencia de los KPI "foto" de
  * `flota_kpi_snapshots`, que sólo tienen historia desde que el cron empezó.
  */
-export async function getFlotaKpiSeriesExtra(): Promise<
+export async function getFlotaKpiSeriesExtra(anio: number = anioEnCurso()): Promise<
   { data: Partial<Record<FlotaKpi, PuntoSerieKpi[]>> } | { error: string }
 > {
   try {
     await requireAuth()
     const supabase = await createClient()
 
-    const meses = meses3Argentina()
+    const meses = mesesDelTablero(anio)
     const inicioVentana = `${meses[0]}-01`
+    const finVentana = `${anio}-12-31`
+    // Los PI que son una foto de hoy sólo tienen valor en el mes en curso.
+    const mesActual = hoyArgentina().slice(0, 7)
     // Los defectos previos a una correctiva de principios del 1er mes pueden
     // caer hasta 15 días antes de la ventana.
     const d0 = new Date(`${inicioVentana}T00:00:00`)
@@ -398,6 +392,7 @@ export async function getFlotaKpiSeriesExtra(): Promise<
         .select("id, item_id, cv:checklist_vehiculos!inner(fecha, dominio)")
         .not("valor", "in", '("ok","bueno")')
         .gte("cv.fecha", inicioDefectos)
+        .lte("cv.fecha", finVentana)
         .order("id", { ascending: true })
         .range(desde, desde + PAGE - 1)
       if (error) return { error: error.message }
@@ -423,7 +418,7 @@ export async function getFlotaKpiSeriesExtra(): Promise<
     )
 
     // Gasto de neumáticos (DPO 3.4 / R3.4.4): el PI se mira ACUMULADO DEL AÑO,
-    // así que la plata y los km no alcanzan con la ventana de 3 meses — van
+    // así que la plata y los km no alcanzan con la ventana del tablero — van
     // desde el 1 de enero del año más viejo que la ventana toca.
     const inicioAnio = `${meses[0].slice(0, 4)}-01-01`
 
@@ -433,7 +428,8 @@ export async function getFlotaKpiSeriesExtra(): Promise<
         .select("id, dominio, fecha, rubro")
         .eq("tipo", "correctivo")
         .neq("estado", "cancelado")
-        .gte("fecha", inicioVentana),
+        .gte("fecha", inicioVentana)
+        .lte("fecha", finVentana),
       // Días parado por correctivo (DPO 2.4): rangos fuera de servicio de OT
       // correctivas que tocan la ventana (pueden arrancar antes del 1er mes).
       supabase
@@ -452,7 +448,8 @@ export async function getFlotaKpiSeriesExtra(): Promise<
           "neumatico_id, fecha, profundidad_mm, presion_psi, created_at, neumatico:mantenimiento_neumaticos!inner(estado, dominio)"
         )
         .eq("neumatico.estado", "instalado")
-        .gte("fecha", inicioVentana),
+        .gte("fecha", inicioVentana)
+        .lte("fecha", finVentana),
       supabase
         .from("mantenimiento_neumaticos")
         .select("id, dominio")
@@ -470,13 +467,16 @@ export async function getFlotaKpiSeriesExtra(): Promise<
           "id, fecha, items:mantenimiento_conteo_items(stock_sistema, stock_contado, repuesto:mantenimiento_repuestos(stock_min))"
         )
         .gte("fecha", inicioVentana)
+        .lte("fecha", finVentana)
         .order("fecha", { ascending: true }),
       supabase
         .from("registro_combustible")
         .select("dominio, fecha, litros, km_recorridos")
         .eq("tipo_combustible", TIPO_CARGA_GASOIL)
-        .gte("fecha", inicioVentana),
-      supabase.from("mantenimiento_cil").select("fecha").gte("fecha", inicioVentana),
+        .gte("fecha", inicioVentana)
+        .lte("fecha", finVentana),
+      supabase.from("mantenimiento_cil").select("fecha").gte("fecha", inicioVentana)
+        .lte("fecha", finVentana),
       // Catálogo: hace falta para saber QUÉ unidad es cada dominio. Sin esto,
       // los días parado contaban equipos de depósito y unidades dadas de baja.
       supabase.from("catalogo_vehiculos").select("dominio, tipo, sector, active"),
@@ -487,12 +487,14 @@ export async function getFlotaKpiSeriesExtra(): Promise<
         .from("mantenimiento_repuestos_movimientos")
         .select("id, fecha, motivo")
         .eq("tipo", "egreso")
-        .gte("fecha", inicioVentana),
+        .gte("fecha", inicioVentana)
+        .lte("fecha", finVentana),
       // Presupuesto vs. real por rubro y mes (DPO 3.2 / R3.2.3).
       supabase
         .from("presupuestos_tareas")
         .select("anio, mes, rubro, monto_presupuestado, monto_real")
-        .gte("anio", Number(meses[0].slice(0, 4))),
+        .gte("anio", Number(meses[0].slice(0, 4)))
+        .lte("anio", anio),
       // Gasto de neumáticos: las dos fuentes de plata de goma (compra de
       // cubiertas y servicio de recapado), las mismas que el panel "Costo de
       // neumáticos por unidad". El agregado está en `gasto-neumaticos.ts` para
@@ -501,7 +503,8 @@ export async function getFlotaKpiSeriesExtra(): Promise<
         .from("mantenimiento_neumaticos")
         .select("id, numero, tipo, marca, medida, dominio, proveedor, costo_unitario, fecha_compra")
         .not("costo_unitario", "is", null)
-        .gte("fecha_compra", inicioAnio),
+        .gte("fecha_compra", inicioAnio)
+        .lte("fecha_compra", finVentana),
       supabase
         .from("mantenimiento_recapados")
         .select(
@@ -513,7 +516,8 @@ export async function getFlotaKpiSeriesExtra(): Promise<
         .from("registro_combustible")
         .select("dominio, fecha, km_recorridos")
         .eq("tipo_combustible", TIPO_CARGA_GASOIL)
-        .gte("fecha", inicioAnio),
+        .gte("fecha", inicioAnio)
+        .lte("fecha", finVentana),
     ])
     if (otRes.error) return { error: otRes.error.message }
     if (otParadaRes.error) return { error: otParadaRes.error.message }
@@ -559,7 +563,8 @@ export async function getFlotaKpiSeriesExtra(): Promise<
         .from("mantenimiento_pedidos")
         .select("fecha, fecha_retiro, estado")
         .neq("estado", "anulado")
-        .gte("fecha", inicioVentana),
+        .gte("fecha", inicioVentana)
+        .lte("fecha", finVentana),
       // Capital inmovilizado hoy: stock × precio (columna de la migración 20261105120000).
       supabase.from("mantenimiento_repuestos").select("stock_actual, precio_unitario, en_panol"),
     ])
@@ -1025,6 +1030,7 @@ export async function getFlotaKpiSeriesExtra(): Promise<
       .from("mantenimiento_cil")
       .select("fecha, dominio, aceite_nivel, aceite_litros, perdida_detectada")
       .gte("fecha", inicioVentana)
+        .lte("fecha", finVentana)
     if (cilAceiteRes.error) {
       if (cilAceiteRes.error.code !== "42703") return { error: cilAceiteRes.error.message }
     } else {
@@ -1098,12 +1104,14 @@ export async function getFlotaKpiSeriesExtra(): Promise<
         .select("fecha, fuera_servicio_desde, fuera_servicio_hasta, auxilio_ruta, entrada_taller, salida_taller")
         .eq("tipo", "correctivo")
         .neq("estado", "cancelado")
-        .gte("fecha", inicioVentana),
+        .gte("fecha", inicioVentana)
+        .lte("fecha", finVentana),
       supabase
         .from("rechazos")
         .select("fecha, bultos_rechazados")
         .eq("ds_rechazo", MOTIVO_RECHAZO_ROTURA)
-        .gte("fecha", inicioVentana),
+        .gte("fecha", inicioVentana)
+        .lte("fecha", finVentana),
     ])
     const roturasMes = new Map<string, { n: number; roturas: number }>()
     const tiempoServicioMes = new Map<string, { horas: number; n: number }>()
@@ -1237,10 +1245,13 @@ export async function getFlotaKpiSeriesExtra(): Promise<
         cil_tareas: meses.map((ym) => ({ ym, valor: cilPorMes.get(ym) ?? null })),
         cil_defectos_anticipables: meses.map((ym) => ({
           ym,
-          valor: defectosCilPorMes.get(ym) ?? null,
+          valor: ym < INICIO_CHECKLIST ? null : (defectosCilPorMes.get(ym) ?? null),
         })),
         cil_fugas_detectadas: meses.map((ym) => ({ ym, valor: fugasCilPorMes.get(ym) ?? null })),
-        fugas_aceite_ruta: meses.map((ym) => ({ ym, valor: fugasRutaPorMes.get(ym) ?? 0 })),
+        fugas_aceite_ruta: meses.map((ym) => ({
+          ym,
+          valor: ym < INICIO_CHECKLIST ? null : (fugasRutaPorMes.get(ym) ?? 0),
+        })),
         combustible_kml: meses.map((ym) => {
           const c = combustible.get(ym)
           return { ym, valor: c && c.litrosConKm > 0 ? c.km / c.litrosConKm : null }
@@ -1257,15 +1268,15 @@ export async function getFlotaKpiSeriesExtra(): Promise<
         }),
         combustible_camiones_sin_carga_7d: meses.map((ym) => ({
           ym,
-          valor: camionesSinCarga7d.get(ym) ?? null,
-          n: camionesSinCarga7d.get(ym) ?? null,
+          valor: ym < INICIO_COMBUSTIBLE ? null : (camionesSinCarga7d.get(ym) ?? null),
+          n: ym < INICIO_COMBUSTIBLE ? null : (camionesSinCarga7d.get(ym) ?? null),
           nTotal: esFlotaDeRuta.size,
         })),
         checklist_deteccion: meses.map((ym) => {
           const a = anticipadas.get(ym)
           return {
             ym,
-            valor: a && a.total > 0 ? (a.conDefecto / a.total) * 100 : null,
+            valor: a && a.total > 0 && ym >= INICIO_CHECKLIST ? (a.conDefecto / a.total) * 100 : null,
             // El denominador viaja con el valor: son las OT correctivas del mes.
             n: a?.total ?? 0,
           }
@@ -1361,8 +1372,8 @@ export async function getFlotaKpiSeriesExtra(): Promise<
         // los snapshots del cron. Sin precios cargados = null.
         valor_stock_panol: meses.map((ym) => ({
           ym,
-          valor: ym === meses[meses.length - 1] ? valorPanol : null,
-          n: ym === meses[meses.length - 1] ? itemsConPrecio : null,
+          valor: ym === mesActual ? valorPanol : null,
+          n: ym === mesActual ? itemsConPrecio : null,
         })),
         /**
          * Desgaste de cubiertas en mm por cada 1.000 km (DPO 3.4).
@@ -1376,8 +1387,8 @@ export async function getFlotaKpiSeriesExtra(): Promise<
          */
         neumaticos_desgaste: meses.map((ym) => ({
           ym,
-          valor: ym === meses[meses.length - 1] ? (tasa?.mmPorMilKm ?? null) : null,
-          n: ym === meses[meses.length - 1] ? (tasa?.cubiertas ?? 0) : null,
+          valor: ym === mesActual ? (tasa?.mmPorMilKm ?? null) : null,
+          n: ym === mesActual ? (tasa?.cubiertas ?? 0) : null,
           // 🚨 Sin nTotal: `n` son cubiertas y el universo NO son los km del
           // ajuste. Cuando iba `kmMedidos` acá, la tarjeta imprimía
           // "(n=32 de 235.196 cubiertas en el ajuste)".

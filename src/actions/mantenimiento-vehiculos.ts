@@ -1,5 +1,6 @@
 "use server"
 
+import { finDeAnio } from "@/lib/anio"
 import { IS_MISIONES } from "@/lib/empresa"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth, requireRole } from "@/lib/session"
@@ -4779,13 +4780,14 @@ export async function deleteGestionRow(
 
 // ==================== COSTOS ====================
 
-export async function getCostosMantenimiento(): Promise<
+export async function getCostosMantenimiento(anio?: number): Promise<
   { data: CostosMantenimiento } | { error: string }
 > {
   try {
     await requireAuth()
     const supabase = await createClient()
-    const hoy = today()
+    // Un año cerrado se mira desde su 31/12.
+    const hoy = anio ? finDeAnio(anio) : today()
     const inicioAnio = startOfYear(hoy)
     const mesActual = hoy.slice(0, 7)
     // Ventana: desde inicio de año, pero nunca menos de 3 meses hacia atrás
@@ -4802,6 +4804,7 @@ export async function getCostosMantenimiento(): Promise<
       )
       .neq("estado", "cancelado")
       .gte("fecha", desde)
+      .lte("fecha", `${hoy.slice(0, 4)}-12-31`)
     if (error) return { error: error.message }
 
     let costoMes = 0

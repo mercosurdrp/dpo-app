@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react"
 import { toast } from "sonner"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { SelectorAnio } from "@/components/selector-anio"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
@@ -467,11 +468,19 @@ export function DimensionamientoClient({ data, canEdit }: { data: DimData; canEd
   return (
     <div className="space-y-4 p-6">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Dimensionamiento de Dotación (DPO 3.1)</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold text-slate-900">Dimensionamiento de Dotación (DPO 3.1)</h1>
+          <SelectorAnio anio={data.anio} />
+        </div>
         <p className="text-sm text-muted-foreground">
           Recursos necesarios vs disponibles — <b>flota/entrega</b> (camiones + FTE de reparto) y <b>almacén</b> (FTE), KPIs de distribución y planes — pilar Planeamiento.
           {m ? ` · Mes ${m.mes} · ${m.diasCerrados} días de ruteo cerrados` : ""}
         </p>
+        {data.anioCerrado && (
+          <p className="mt-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+            Año {data.anio} cerrado, sólo consulta. El volumen es el real de ese año y las solapas de detalle muestran diciembre; la dotación, la flota y las productividades son las cargadas hoy.
+          </p>
+        )}
       </div>
 
       <Tabs defaultValue="resumen">
@@ -491,13 +500,13 @@ export function DimensionamientoClient({ data, canEdit }: { data: DimData; canEd
 
         {/* ─── Flota / Entrega ─── */}
         <TabsContent value="flotaentrega" className="space-y-4">
-          <BotonHistoricoPdf sector="flota" />
+          <BotonHistoricoPdf sector="flota" anio={data.anio} />
           <FlotaTab data={data} proyLive={proyLive} escenario={escenario} canEdit={canEdit} run={run} isPending={isPending} />
         </TabsContent>
 
         {/* ─── Almacén ─── */}
         <TabsContent value="almacen" className="space-y-4">
-          <BotonHistoricoPdf sector="almacen" />
+          <BotonHistoricoPdf sector="almacen" anio={data.anio} />
           <AlmacenTab data={data} proyLive={proyLive} escenario={escenario} canEdit={canEdit} run={run} isPending={isPending} />
         </TabsContent>
 
@@ -509,7 +518,7 @@ export function DimensionamientoClient({ data, canEdit }: { data: DimData; canEd
         {/* ─── KPIs ─── */}
         <TabsContent value="kpis" className="space-y-4">
           <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-base">KPIs de distribución (mes en curso)</CardTitle></CardHeader>
+            <CardHeader className="pb-2"><CardTitle className="text-base">KPIs de distribución ({data.anioCerrado ? `diciembre ${data.anio}` : "mes en curso"})</CardTitle></CardHeader>
             <CardContent>
               <KpiObjetivosTable data={data} canEdit={canEdit} run={run} isPending={isPending} />
               <p className="mt-3 text-xs text-muted-foreground">
@@ -742,15 +751,15 @@ function DetalleHoyRepartoModal({ nombre, r, mes, camionesProm, camionesPico, us
 }
 
 /** Botón que descarga el PDF "Cómo fue enero–junio" del sector (volumen presupuestado). */
-function BotonHistoricoPdf({ sector }: { sector: "flota" | "almacen" }) {
+function BotonHistoricoPdf({ sector, anio }: { sector: "flota" | "almacen"; anio: number }) {
   return (
     <div className="flex justify-end">
       <Button
         size="sm"
         variant="outline"
-        onClick={() => window.open(`/api/planeamiento/dimensionamiento/historico/pdf?sector=${sector}`, "_blank")}
+        onClick={() => window.open(`/api/planeamiento/dimensionamiento/historico/pdf?sector=${sector}&anio=${anio}`, "_blank")}
       >
-        📄 Cómo fue enero–junio (PDF)
+        📄 Cómo fue enero–junio {anio} (PDF)
       </Button>
     </div>
   )

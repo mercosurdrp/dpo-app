@@ -8,6 +8,7 @@
  * instalada → camiones necesarios, ocupación y KPIs (dropsize, % no ruteado).
  */
 
+import { anioEnCurso, finDeAnio } from "@/lib/anio"
 import { getMetaSueno } from "@/lib/sueno/meta"
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
@@ -464,6 +465,9 @@ export interface HorasExtraMes {
 }
 
 export interface DimData {
+  anio: number
+  /** Año terminado: los 12 meses son reales y la base es diciembre. */
+  anioCerrado: boolean
   config: DimConfig
   objetivos: KpiObjetivo[]
   flota: FlotaUnidad[]
@@ -497,7 +501,7 @@ export interface RetornablePresupuesto {
 
 // ─── Carga principal ────────────────────────────────────────────────────────
 
-export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
+export async function getDatosDimensionamiento(anio: number = anioEnCurso()): Promise<Result<DimData>> {
   try {
     await requireAuth()
     if (IS_MISIONES) return { error: SOLO_PAMPEANA }
@@ -603,7 +607,11 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
       if (c != null) config.costo_segunda_vuelta = c
     }
 
-    const anioHoyR = new Date().getFullYear(), mesHoyR = new Date().getMonth() + 1
+    // "Hoy" del cálculo: el día de hoy (Argentina), o el 31/12 si el año ya cerró.
+    const finAnio = `${anio}-12-31`
+    const anioCerrado = anio < anioEnCurso()
+    const hoy = new Date(`${finDeAnio(anio)}T12:00:00`)
+    const anioHoyR = anio, mesHoyR = hoy.getMonth() + 1
     // Retornables a clasificar: viajes de acarreo de cerveza retornable presupuestados por mes
     // (hoja ACARREO PXQ del presupuesto anual) × paletas por viaje (26) × 6 HL/paleta. Si el año
     // no está cargado en la tabla, cae a los HL fijos de retornable.ts (sólo 2026).
@@ -664,9 +672,11 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
     let metricas: MetricasDistribucion | null = null
     let metricasError: string | null = null
     const f = config.factor_ceq_bulto
-    const hoy = new Date()
     const mesAA = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}`
     const desde = `${mesAA}-01`
+    // Primer mes que NO va como cerrado en el cuadro anual.
+    const corteCerrados = anioCerrado ? `${anio + 1}-01` : mesAA
+    const mesesCerradosN = anioCerrado ? 12 : hoy.getMonth()
     // Todo el año: el mes en curso alimenta el "hoy" y los meses cerrados el cuadro anual.
     const inicioAnio = `${hoy.getFullYear()}-01-01`
     const { data: cierresAnio, error: cierresErr } = await supabase
@@ -674,6 +684,7 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
       .select("fecha, pergamino_bultos, pergamino_clientes, ramallo_bultos, ramallo_clientes, bultos_no_ruteados")
       .eq("estado", "cerrado")
       .gte("fecha", inicioAnio)
+      .lte("fecha", finAnio)
       .order("fecha", { ascending: false })
       .limit(1000)
     type Cierre = NonNullable<typeof cierresAnio>[number]
@@ -745,7 +756,7 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
     const metricasPorMes = new Map<string, MetricasDistribucion>()
     for (const c of cierresAnio ?? []) {
       const k = String(c.fecha).slice(0, 7)
-      if (k >= mesAA || metricasPorMes.has(k)) continue
+      if (k >= corteCerrados || metricasPorMes.has(k)) continue
       metricasPorMes.set(k, metricasDe(k, (cierresAnio ?? []).filter((x) => String(x.fecha).startsWith(k))))
     }
     // Meses cerrados SIN cierres de ruteo (empezaron el 23/05/2026): se estiman desde los HL
@@ -764,7 +775,7 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
         const anioStr = String(hoy.getFullYear())
         for (const [fecha, hl] of hlDiaDist) {
           const k = fecha.slice(0, 7)
-          if (!fecha.startsWith(anioStr) || k >= mesAA || metricasPorMes.has(k)) continue
+          if (!fecha.startsWith(anioStr) || k >= corteCerrados || metricasPorMes.has(k)) continue
           cierresEstimados.push({ fecha, pergamino_bultos: (hl * ceqPorHl) / f, pergamino_clientes: 0, ramallo_bultos: 0, ramallo_clientes: 0, bultos_no_ruteados: 0 } as Cierre)
         }
         for (const k of new Set(cierresEstimados.map((c) => String(c.fecha).slice(0, 7)))) {
@@ -781,7 +792,7 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
     try {
       // Pickeros: bultos/día de ocupacion_bodega_diaria (todo el año; el "hoy" es el mes en curso)
       const ob = await todas<{ fecha: string; bultos_total: number | string | null }>((a, b) =>
-        supabase.from("ocupacion_bodega_diaria").select("fecha, bultos_total").gte("fecha", inicioAnio).order("fecha").range(a, b))
+        supabase.from("ocupacion_bodega_diaria").select("fecha, bultos_total").gte("fecha", inicioAnio).lte("fecha", finAnio).order("fecha").range(a, b))
       const bultosPorDiaAnio = new Map<string, number>()
       for (const r of ob) {
         const k = r.fecha as string
@@ -811,7 +822,7 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
         const acarreo = createAcarreoClient()
         if (acarreo) {
           const rec = await todas<{ fecha: string; pallets: number | string | null }>((a, b) =>
-            acarreo.from("recepcion_acarreos").select("fecha, pallets").gte("fecha", inicioAnio).order("fecha").range(a, b))
+            acarreo.from("recepcion_acarreos").select("fecha, pallets").gte("fecha", inicioAnio).lte("fecha", finAnio).order("fecha").range(a, b))
           for (const r of rec) {
             const k = r.fecha as string
             acarreoPorDiaAnio.set(k, (acarreoPorDiaAnio.get(k) ?? 0) + Number(r.pallets ?? 0))
@@ -823,7 +834,7 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
       const cargaPorDiaAnio = new Map<string, number>()
       for (const r of await fetchDepositoFilas("carga-camiones")) {
         const fch = String((r as { fecha?: string }).fecha ?? "")
-        if (fch >= inicioAnio) cargaPorDiaAnio.set(fch, (cargaPorDiaAnio.get(fch) ?? 0) + Number((r as { pallets?: number }).pallets ?? 0))
+        if (fch >= inicioAnio && fch <= finAnio) cargaPorDiaAnio.set(fch, (cargaPorDiaAnio.get(fch) ?? 0) + Number((r as { pallets?: number }).pallets ?? 0))
       }
       const palPorDiaAnio = new Map<string, number>()
       for (const fch of new Set([...acarreoPorDiaAnio.keys(), ...cargaPorDiaAnio.keys()])) {
@@ -866,6 +877,7 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
         .from("clasificacion_envases")
         .select("hora_inicio, hora_fin, pallets_total, pallets_rotos")
         .gte("fecha", desde)
+        .lte("fecha", finAnio)
       let horasClasif = 0, palClasifReal = 0
       for (const r of clz ?? []) {
         horasClasif += horasEntre(r.hora_inicio as string, r.hora_fin as string)
@@ -954,7 +966,7 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
           horasSabado: Math.round(hhSab * 10) / 10,
         }
       }
-      for (let mN = 1; mN < hoy.getMonth() + 1; mN++) {
+      for (let mN = 1; mN <= mesesCerradosN; mN++) {
         const k = `${hoy.getFullYear()}-${String(mN).padStart(2, "0")}`
         const hlDia = hlRetDia(mN, hoy.getFullYear())
         const clasifMap = new Map<string, number>()
@@ -979,7 +991,7 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
     const repartoObsPorMes = new Map<string, { choferes: number; ayudantes: number }>()
     try {
       const regs = await todas<{ fecha: string; chofer: string | null; ayudante1: string | null; ayudante2: string | null }>((a, b) =>
-        supabase.from("registros_vehiculos").select("fecha, chofer, ayudante1, ayudante2").eq("tipo", "egreso").gte("fecha", inicioAnio).order("fecha").range(a, b))
+        supabase.from("registros_vehiculos").select("fecha, chofer, ayudante1, ayudante2").eq("tipo", "egreso").gte("fecha", inicioAnio).lte("fecha", finAnio).order("fecha").range(a, b))
       const choByDiaAnio = new Map<string, Set<string>>()
       const ayuByDiaAnio = new Map<string, Set<string>>()
       for (const r of regs) {
@@ -1322,7 +1334,7 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
           vendido: vend != null && vend > 0 ? Math.round(vend) : null,
           real: real ? Math.round(real.hl) : null,
           diasReal: real?.dias ?? 0,
-          parcial: m === mesHoy,
+          parcial: !anioCerrado && m === mesHoy,
         })
       }
     } catch {
@@ -1374,6 +1386,7 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
       if (proyeccion) {
         proyeccion.meses.forEach((mm, i) => {
           const m = Number(mm.mes.slice(5, 7))
+          if (anioCerrado) return // ya están los reales
           dimAlm.set(m, proyeccion!.almacen.reduce((s, r) => s + (r.horasExtra[i] ?? 0), 0))
           dimSab.set(m, proyeccion!.almacen.reduce((s, r) => s + (r.horasSabado?.[i] ?? 0), 0))
         })
@@ -1395,6 +1408,8 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
 
     return {
       data: {
+        anio,
+        anioCerrado,
         config,
         objetivos,
         flota,

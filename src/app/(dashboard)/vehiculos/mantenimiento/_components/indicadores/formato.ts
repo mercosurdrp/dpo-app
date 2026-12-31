@@ -1,7 +1,7 @@
 // Formatos y calendario compartidos por el tablero de Indicadores.
 //
 // 🚨 El "mes en curso" sale del reloj de Argentina, igual que en el servidor
-// (`meses3Argentina` en flota-indicadores). Antes el cliente usaba la hora
+// (`mesesDelTablero` en lib/anio). Antes el cliente usaba la hora
 // local del navegador y entre las 21 y las 24 del último día del mes los dos
 // lados hablaban de meses distintos.
 
@@ -24,6 +24,9 @@ export const hoyAR = () => hoyISO()
 export const fmtMesCorto = (ym: string) => MESES_CORTO[Number(ym.slice(5, 7)) - 1] ?? ym
 export const fmtMesLargo = (ym: string) =>
   `${MESES_LARGO[Number(ym.slice(5, 7)) - 1] ?? ym} ${ym.slice(0, 4)}`
+/** "dic 26" cuando el mes no es del año que se está mirando; si no, "dic". */
+export const fmtMesCortoEn = (ym: string, anio: string) =>
+  ym.slice(0, 4) === anio ? fmtMesCorto(ym) : `${fmtMesCorto(ym)} ${ym.slice(2, 4)}`
 /** "octubre" (sin año), para frases. */
 export const fmtMesNombre = (ym: string) =>
   (MESES_LARGO[Number(ym.slice(5, 7)) - 1] ?? ym).toLowerCase()

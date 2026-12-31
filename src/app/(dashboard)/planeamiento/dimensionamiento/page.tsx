@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { connection } from "next/server"
 import { getDatosDimensionamiento } from "@/actions/dimensionamiento"
+import { anioDeParam } from "@/lib/anio"
 import { IS_MISIONES } from "@/lib/empresa"
 import { requireAuth } from "@/lib/session"
 import { DimensionamientoClient } from "./dimensionamiento-client"
@@ -10,8 +11,13 @@ export const maxDuration = 90
 
 const ROLES_EDICION = ["admin", "admin_rrhh", "supervisor"]
 
-export default async function DimensionamientoPage() {
+export default async function DimensionamientoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string }>
+}) {
   await connection()
+  const anio = anioDeParam((await searchParams).anio)
   const profile = await requireAuth()
 
   if (IS_MISIONES) {
@@ -30,7 +36,7 @@ export default async function DimensionamientoPage() {
     )
   }
 
-  const datos = await getDatosDimensionamiento()
+  const datos = await getDatosDimensionamiento(anio)
 
   if ("error" in datos) {
     return (
@@ -45,8 +51,10 @@ export default async function DimensionamientoPage() {
 
   return (
     <DimensionamientoClient
+      key={anio}
       data={datos.data}
-      canEdit={ROLES_EDICION.includes(profile.role)}
+      // Un año cerrado se consulta, no se edita: los parámetros son los de hoy.
+      canEdit={ROLES_EDICION.includes(profile.role) && !datos.data.anioCerrado}
     />
   )
 }

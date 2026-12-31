@@ -10,7 +10,7 @@ import { ArrowRight, CheckCircle2, ShieldCheck } from "lucide-react"
 import type { FlotaPlanConItems } from "@/actions/flota-indicadores"
 import { cn } from "@/lib/utils"
 import type { EstadoKpi } from "./estado-kpi"
-import { diasDelMes, fmtMesNombre } from "./formato"
+import { diasDelMes, fmtMesNombre, hoyAR, ultimosMeses } from "./formato"
 import { ESTADO_UI } from "./semaforo"
 import type { KpiVista, MesFoco } from "./vistas"
 
@@ -27,12 +27,19 @@ export interface MesSinPlan {
   valor: number | null
 }
 
-/** Meses juzgados fuera de meta o cerca que no tienen plan de acción. */
+/**
+ * Meses juzgados fuera de meta o cerca que no tienen plan de acción.
+ *
+ * Sólo reclama los últimos 3 meses (el en curso y dos cerrados): el tablero
+ * muestra el año entero, pero un desvío de hace medio año no es deuda de hoy.
+ */
 export function mesesSinPlan(vistas: KpiVista[]): MesSinPlan[] {
   const out: MesSinPlan[] = []
+  const desde = ultimosMeses(hoyAR(), 3)[0]
   for (const v of vistas) {
     const puntos = v.serie.length > 0 ? v.serie : [v.punto]
     for (const p of puntos) {
+      if (p.ym < desde) continue
       if ((p.estado === "critico" || p.estado === "alerta") && !p.plan)
         out.push({ vista: v, ym: p.ym, valor: p.valor })
     }
@@ -56,6 +63,7 @@ export function ResumenSalud({
   hoy,
   mesActual,
   foco,
+  anioCerrado,
   onIrA,
   onIrPlanes,
 }: {
@@ -64,6 +72,8 @@ export function ResumenSalud({
   hoy: string
   mesActual: string
   foco: MesFoco
+  /** Año que ya terminó, si es lo que se está mirando. */
+  anioCerrado: number | null
   onIrA: (kpi: string) => void
   onIrPlanes: () => void
 }) {
@@ -91,7 +101,9 @@ export function ResumenSalud({
 
   const dia = Number(hoy.slice(8, 10))
   const subtitulo =
-    foco === "auto"
+    foco === "auto" && anioCerrado
+      ? `Cierre de ${anioCerrado}: todos los indicadores en diciembre`
+      : foco === "auto"
       ? `${fmtMesNombre(mesActual)}, día ${dia} de ${diasDelMes(mesActual)} · los acumulativos, con el último mes cerrado`
       : `Todos los indicadores en ${fmtMesNombre(foco)} ${foco.slice(0, 4)}${foco === mesActual ? " (en curso)" : ""}`
 

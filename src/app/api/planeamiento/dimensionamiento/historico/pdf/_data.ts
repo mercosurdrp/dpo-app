@@ -11,6 +11,7 @@
  * cada mes. Las horas extra dimensionadas se comparan contra las PRESUPUESTADAS
  * (dim_costo_hh, fila «Q Horas Extras» del EERR).
  */
+import { anioEnCurso, finDeAnio } from "@/lib/anio"
 import { getDatosDimensionamiento } from "@/actions/dimensionamiento"
 import { createClient } from "@/lib/supabase/server"
 import {
@@ -103,8 +104,11 @@ function camionesPorZonas(
   )
 }
 
-export async function construirHistorico(sector: SectorHistorico): Promise<HistoricoPayload> {
-  const res = await getDatosDimensionamiento()
+export async function construirHistorico(
+  sector: SectorHistorico,
+  anio: number = anioEnCurso(),
+): Promise<HistoricoPayload> {
+  const res = await getDatosDimensionamiento(anio)
   if ("error" in res) throw new Error(res.error)
   const { config, metricas, almacen, reparto, flota, zonas, retornable } = res.data
   // Retornables a clasificar: del presupuesto (viajes × paletas) si está cargado; si no, constantes 2026.
@@ -114,9 +118,7 @@ export async function construirHistorico(sector: SectorHistorico): Promise<Histo
   }
 
   const supabase = await createClient()
-  const now = new Date()
-  const anio = now.getFullYear()
-  const mesBase = now.getMonth() + 1
+  const mesBase = Number(finDeAnio(anio).slice(5, 7))
 
   // Volumen PRESUPUESTADO por mes (HL). Sin ajuste de escenario: es el presupuesto puro.
   const { data: vol } = await supabase

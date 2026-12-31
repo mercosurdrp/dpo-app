@@ -13,6 +13,7 @@ import { useState } from "react"
 import {
   parseAsArrayOf,
   parseAsBoolean,
+  parseAsInteger,
   parseAsString,
   parseAsStringLiteral,
   useQueryStates,
@@ -30,7 +31,9 @@ import {
 } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
 import { MOTIVO_LABEL, type EstadoKpi, type MotivoSinJuzgar } from "./estado-kpi"
-import { fmtMesCorto, fmtMesNombre } from "./formato"
+import { SelectorAnio } from "@/components/selector-anio"
+import { PRIMER_ANIO, anioEnCurso } from "@/lib/anio"
+import { fmtMesCortoEn, fmtMesNombre } from "./formato"
 import { TEMA_IDS, TEMAS, type TemaKpi } from "./kpi-defs"
 import { ESTADO_UI } from "./semaforo"
 import { filtrosActivos, type Facetas, type FiltroPlan, type FiltrosIndicadores, type MesFoco } from "./vistas"
@@ -44,12 +47,26 @@ const ESTADO_CHIP: Record<EstadoKpi, string> = {
 }
 
 const parsers = {
+  ind_anio: parseAsInteger,
   ind_mes: parseAsString.withDefault("auto"),
   ind_estado: parseAsArrayOf(parseAsStringLiteral(ESTADOS)).withDefault([]),
   ind_tema: parseAsArrayOf(parseAsStringLiteral(TEMA_IDS)).withDefault([]),
   ind_mand: parseAsBoolean.withDefault(false),
   ind_plan: parseAsStringLiteral(["falta", "abierto"] as const),
   ind_q: parseAsString.withDefault(""),
+}
+
+/** Año del tablero (en la URL, como el resto de los filtros). */
+export function useAnioIndicadores() {
+  const [q, setQ] = useQueryStates(
+    { ind_anio: parsers.ind_anio, ind_mes: parsers.ind_mes },
+    { history: "replace", clearOnDefault: true }
+  )
+  const actual = anioEnCurso()
+  const anio =
+    q.ind_anio != null && q.ind_anio >= PRIMER_ANIO && q.ind_anio <= actual ? q.ind_anio : actual
+  const setAnio = (a: number) => setQ({ ind_anio: a === actual ? null : a, ind_mes: null })
+  return { anio, setAnio }
 }
 
 export function useFiltrosIndicadores(meses: string[]) {
@@ -142,11 +159,11 @@ function MesControl({
       v: "auto",
       label: "Automático",
       title:
-        "Cada indicador en su mes natural: los de foto en el mes en curso y los acumulativos en el último mes cerrado",
+        "Cada indicador en su mes natural: los de foto en el mes en curso y los acumulativos en el último mes cerrado (en un año cerrado, todos en diciembre)",
     },
     ...[...meses].reverse().map((m) => ({
       v: m,
-      label: `${fmtMesCorto(m)}${m === mesActual ? " · en curso" : ""}`,
+      label: `${fmtMesCortoEn(m, meses[meses.length - 1].slice(0, 4))}${m === mesActual ? " · en curso" : ""}`,
       title: `Todos los indicadores en ${fmtMesNombre(m)}`,
     })),
   ]
@@ -154,7 +171,7 @@ function MesControl({
     <div
       role="radiogroup"
       aria-label="Mes de los indicadores"
-      className="inline-flex shrink-0 rounded-xl bg-muted p-1"
+      className="inline-flex shrink-0 rounded-xl bg-muted p-1 md:shrink md:flex-wrap"
     >
       {opciones.map((o) => (
         <button
@@ -326,6 +343,8 @@ function Buscador({
 // ==================== Barra ====================
 
 export function FiltrosIndicadoresBar({
+  anio,
+  setAnio,
   meses,
   mesActual,
   foco,
@@ -337,6 +356,8 @@ export function FiltrosIndicadoresBar({
   visibles,
   total,
 }: {
+  anio: number
+  setAnio: (a: number) => void
   meses: string[]
   mesActual: string
   foco: MesFoco
@@ -363,6 +384,7 @@ export function FiltrosIndicadoresBar({
       {/* Desktop */}
       <div className="hidden space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm md:block">
         <div className="flex flex-wrap items-center justify-between gap-3">
+          <SelectorAnio anio={anio} onChange={setAnio} className="text-foreground" />
           <div className={fila}>
             <span className={rotulo}>Mes</span>
             <MesControl meses={meses} mesActual={mesActual} foco={foco} onFoco={setFoco} />
@@ -409,6 +431,7 @@ export function FiltrosIndicadoresBar({
 
       {/* Mobile: mes y estado a mano, el resto en el panel */}
       <div className="space-y-2 md:hidden">
+        <SelectorAnio anio={anio} onChange={setAnio} className="text-foreground" />
         <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none]">
           <MesControl meses={meses} mesActual={mesActual} foco={foco} onFoco={setFoco} />
         </div>

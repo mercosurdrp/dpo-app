@@ -16,7 +16,7 @@ import type { CalcDisponibilidadMes } from "@/lib/vehiculos/disponibilidad-flota
 import { cn } from "@/lib/utils"
 import { usePaletaViz } from "../paleta-viz"
 import { MARGEN_ALERTA, MOTIVO_LABEL } from "./estado-kpi"
-import { diasDelMes, fmtMesCorto, fmtMesLargo, fmtMesNombre } from "./formato"
+import { diasDelMes, fmtMesCortoEn, fmtMesLargo, fmtMesNombre } from "./formato"
 import { ESTADO_UI } from "./semaforo"
 import type { PuntoVista } from "./vistas"
 
@@ -67,7 +67,7 @@ export function TendenciaMeses({
   const metaV = meta?.meta != null ? Number(meta.meta) : null
   const vals = puntos.map((p) => p.valor).filter((v): v is number => v != null)
 
-  const desc = `${label}, últimos ${N} meses: ${puntos
+  const desc = `${label}, ${N} meses: ${puntos
     .map(
       (p) =>
         `${fmtMesNombre(p.ym)} ${p.valor == null ? "sin dato" : fmt(p.valor)}${
@@ -216,10 +216,28 @@ export function MesesStrip({
   onCrearPlan: (ym: string, valor: number | null) => void
   compacta?: boolean
 }) {
+  const anioTira = puntos[puntos.length - 1]?.ym.slice(0, 4) ?? ""
+  // Con muchos meses los valores no entran en una sola fila: la tira se parte
+  // y el eje del gráfico queda marcado con la inicial de cada mes.
+  const partida = puntos.length > 4
   return (
+    <>
+    {partida && (
+      <div
+        className="grid text-center text-[10px] leading-none text-muted-foreground uppercase"
+        style={{ gridTemplateColumns: `repeat(${puntos.length}, minmax(0, 1fr))` }}
+        aria-hidden
+      >
+        {puntos.map((p) => (
+          <span key={p.ym}>{fmtMesCortoEn(p.ym, p.ym.slice(0, 4)).charAt(0)}</span>
+        ))}
+      </div>
+    )}
     <div
-      className="grid gap-1"
-      style={{ gridTemplateColumns: `repeat(${puntos.length}, minmax(0, 1fr))` }}
+      className={cn("grid gap-1", partida && (compacta ? "grid-cols-4" : "grid-cols-4 sm:grid-cols-6"))}
+      style={
+        partida ? undefined : { gridTemplateColumns: `repeat(${puntos.length}, minmax(0, 1fr))` }
+      }
     >
       {puntos.map((p) => {
         const fuera = p.estado === "critico" || p.estado === "alerta"
@@ -239,7 +257,7 @@ export function MesesStrip({
         const contenido = (
           <>
             <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              {fmtMesCorto(p.ym)}
+              {fmtMesCortoEn(p.ym, anioTira)}
               {p.parcial && <span aria-hidden>*</span>}
             </span>
             <span
@@ -296,6 +314,7 @@ export function MesesStrip({
         )
       })}
     </div>
+    </>
   )
 }
 

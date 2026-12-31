@@ -77,6 +77,24 @@ export function mesesDesdeElInicio(minimo = 0): number {
   return Math.max(minimo, n)
 }
 
+/**
+ * Meses ("YYYY-MM") de un tablero con tendencia. Un año cerrado va completo; el
+ * que corre, de enero a hoy. En enero y febrero se antepone lo que falte para
+ * llegar a tres: los acumulativos se juzgan con el último mes CERRADO, que
+ * todavía es del año anterior.
+ */
+export function mesesDelTablero(anio: number): string[] {
+  const hoy = hoyArgentina()
+  const enCurso = anio === Number(hoy.slice(0, 4))
+  const ultimo = enCurso ? Number(hoy.slice(5, 7)) : 12
+  const primero = enCurso ? Math.min(1, ultimo - 2) : 1
+  const out: string[] = []
+  for (let m = primero; m <= ultimo; m++) {
+    out.push(m >= 1 ? `${anio}-${String(m).padStart(2, "0")}` : `${anio - 1}-${String(m + 12).padStart(2, "0")}`)
+  }
+  return out
+}
+
 /** Último día a mirar de un año: hoy si es el que corre, 31/12 si ya cerró. */
 export function finDeAnio(anio: number): string {
   const hoy = hoyArgentina()

@@ -43,7 +43,7 @@ const ROLES = [
 ] as const
 
 export function CuadroAnualCard({ data, proy }: { data: DimData; proy: ProyeccionData | null }) {
-  const anio = Number((proy?.mesBase ?? data.metricas?.mes ?? new Date().toISOString().slice(0, 7)).slice(0, 4))
+  const anio = data.anio
   const cols: Col[] = Array.from({ length: 12 }, (_, i) => {
     const m = i + 1
     const key = `${anio}-${String(m).padStart(2, "0")}`
