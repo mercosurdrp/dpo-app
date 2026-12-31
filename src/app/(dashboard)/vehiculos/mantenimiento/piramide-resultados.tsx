@@ -13,6 +13,8 @@
 //   7. los rechazos por rotura que no tienen OT (calidad del dato de la punta).
 // Los números salen de `getPiramideFlota` → `construirPiramide` (lib pura).
 
+import { anioEnCurso } from "@/lib/anio"
+import { SelectorAnio } from "@/components/selector-anio"
 import { Fragment, useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react"
 import { toast } from "sonner"
 import {
@@ -136,6 +138,7 @@ export function PiramideResultados({ puedeEditar, onVerOt }: Props) {
   const [res, setRes] = useState<PiramideFlotaRespuesta | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(true)
+  const [anio, setAnio] = useState(anioEnCurso)
   const [vista, setVista] = useState<Vista>("anio")
   const [eje, setEje] = useState<Eje>("sistema")
   const [abierta, setAbierta] = useState<string | null>(null)
@@ -144,7 +147,7 @@ export function PiramideResultados({ puedeEditar, onVerOt }: Props) {
 
   const cargar = useCallback(() => {
     setCargando(true)
-    getPiramideFlota().then((r) => {
+    getPiramideFlota(anio).then((r) => {
       if ("error" in r) setError(r.error)
       else {
         setRes(r.data)
@@ -152,7 +155,7 @@ export function PiramideResultados({ puedeEditar, onVerOt }: Props) {
       }
       setCargando(false)
     })
-  }, [])
+  }, [anio])
   useEffect(() => {
     cargar()
   }, [cargar])
@@ -184,6 +187,10 @@ export function PiramideResultados({ puedeEditar, onVerOt }: Props) {
       res={res}
       vista={vista}
       setVista={setVista}
+      setAnio={(a) => {
+        setAnio(a)
+        setVista("anio")
+      }}
       eje={eje}
       setEje={setEje}
       abierta={abierta}
@@ -226,6 +233,7 @@ function PiramideContenido({
   res,
   vista,
   setVista,
+  setAnio,
   eje,
   setEje,
   abierta,
@@ -242,6 +250,7 @@ function PiramideContenido({
   res: PiramideFlotaRespuesta
   vista: Vista
   setVista: (v: Vista) => void
+  setAnio: (a: number) => void
   eje: Eje
   setEje: (e: Eje) => void
   abierta: string | null
@@ -284,6 +293,7 @@ function PiramideContenido({
           <DpoSeccionCinta seccionId="piramide" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <SelectorAnio anio={res.anio} onChange={setAnio} />
           <Select value={vista} onValueChange={(v) => setVista((v as Vista) ?? "anio")}>
             <SelectTrigger className="w-48">
               <SelectValue>
@@ -1002,6 +1012,9 @@ function efectoPlan(plan: PlanPiramide, res: PiramideFlotaRespuesta): { antes: n
         (foco.tipo === "taller" && o.taller === foco.valor))
   )
   const inicio = plan.createdAt.slice(0, 10)
+  // Las OT que llegan son sólo las del año elegido: con un plan de otro año no
+  // hay "antes" y la comparación daría 0. Se mira eligiendo el año del plan.
+  if (Number(inicio.slice(0, 4)) !== res.anio) return null
   const hoy = res.piramide.hasta
   const mesesDespues = Math.max(
     1,

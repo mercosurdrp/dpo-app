@@ -1,3 +1,4 @@
+import { anioDeParam } from "@/lib/anio"
 import { getHuellaAnual, getHuellaMetaPlanes } from "@/actions/huella"
 import { requireAuth } from "@/lib/session"
 import { HuellaClient } from "./_components/huella-client"
@@ -11,7 +12,7 @@ export default async function HuellaCarbonoPage({
 }) {
   const profile = await requireAuth()
   const sp = await searchParams
-  const anio = Number(typeof sp.anio === "string" ? sp.anio : "") || new Date().getFullYear()
+  const anio = anioDeParam(sp.anio)
 
   const [res, metaPlanes] = await Promise.all([getHuellaAnual(anio), getHuellaMetaPlanes(anio)])
   if ("error" in res) {

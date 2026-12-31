@@ -10,6 +10,8 @@ import type { CapacitacionConResumen, EstadoCapacitacion } from "@/types/databas
 type Item = CapacitacionConResumen & { estadoReal: EstadoCapacitacion }
 
 interface Props {
+  /** Año que se está mirando: el calendario abre ahí. */
+  anio: number
   capacitaciones: Item[]
   /** Abrir ya desplegado (cuando se elige desde el tablero). */
   inicialAbierto?: boolean
@@ -47,11 +49,15 @@ const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 const pad = (n: number) => String(n).padStart(2, "0")
 const MAX_CHIPS = 3
 
-export function CapacitacionesCalendario({ capacitaciones, inicialAbierto = false }: Props) {
+export function CapacitacionesCalendario({ anio, capacitaciones, inicialAbierto = false }: Props) {
   const hoy = new Date()
   const hoyStr = `${hoy.getFullYear()}-${pad(hoy.getMonth() + 1)}-${pad(hoy.getDate())}`
 
-  const [cursor, setCursor] = useState({ y: hoy.getFullYear(), m: hoy.getMonth() })
+  const [cursor, setCursor] = useState(() =>
+    anio === hoy.getFullYear()
+      ? { y: anio, m: hoy.getMonth() }
+      : { y: anio, m: anio < hoy.getFullYear() ? 11 : 0 }
+  )
   const [abierto, setAbierto] = useState(inicialAbierto)
 
   // Agrupa por fecha (YYYY-MM-DD) para evitar problemas de zona horaria

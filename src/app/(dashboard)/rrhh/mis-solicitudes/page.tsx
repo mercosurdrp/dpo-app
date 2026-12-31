@@ -1,3 +1,4 @@
+import { anioDeParam } from "@/lib/anio"
 import {
   listarMisSolicitudes,
   listarTiposLicencia,
@@ -6,10 +7,14 @@ import {
 import { getEmpleadoIdFromAuth, requireAuth } from "@/lib/session"
 import { MisSolicitudesClient } from "./mis-solicitudes-client"
 
-export default async function MisSolicitudesPage() {
+export default async function MisSolicitudesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string }>
+}) {
   await requireAuth()
   const empleadoId = await getEmpleadoIdFromAuth()
-  const anio = new Date().getFullYear()
+  const anio = anioDeParam((await searchParams).anio)
 
   const [solicitudesRes, tiposRes, saldoRes] = await Promise.all([
     listarMisSolicitudes(),

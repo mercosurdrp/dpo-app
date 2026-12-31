@@ -29,10 +29,10 @@ export function SuenoSkeleton() {
  *
  * Solo Pampeana por ahora (en Misiones la tabla no existe → se oculta).
  */
-export async function SuenoSection() {
+export async function SuenoSection({ anio }: { anio?: number }) {
   if (IS_MISIONES) return null
 
-  const [profile, res] = await Promise.all([getProfile(), getSuenoArbol()])
+  const [profile, res] = await Promise.all([getProfile(), getSuenoArbol(anio)])
   if ("error" in res) return null
 
   const editable = profile?.role === "admin"

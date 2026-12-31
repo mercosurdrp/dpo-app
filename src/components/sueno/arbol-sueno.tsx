@@ -1,5 +1,6 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
 import { useMemo, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -163,6 +164,7 @@ export function ArbolSueno({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              <SelectorAnio anio={anio} className="text-white" />
               {editable && (
                 <Button
                   variant="ghost"

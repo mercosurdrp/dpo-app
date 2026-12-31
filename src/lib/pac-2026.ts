@@ -36,15 +36,20 @@ export const PAC_2026: Record<string, number[]> = {
   Gestion: /*   */ [0, 0, 0, 2, 0, 0, 2, 2, 2, 1, 0, 0],
 }
 
+/** El plan cargado es el de 2026: los demás años no se comparan contra él. */
+export function hayPacDe(anio: number): boolean {
+  return HAY_PAC && anio === 2026
+}
+
 /** Total planificado por el PAC en un mes (0-11). */
-export function pacDelMes(mes: number): number {
-  if (!HAY_PAC) return 0
+export function pacDelMes(mes: number, anio: number): number {
+  if (!hayPacDe(anio)) return 0
   return Object.values(PAC_2026).reduce((acc, meses) => acc + (meses[mes] ?? 0), 0)
 }
 
 /** Total planificado por el PAC para un pilar en todo el año. */
-export function pacDelPilar(pilar: string): number {
-  if (!HAY_PAC) return 0
+export function pacDelPilar(pilar: string, anio: number): number {
+  if (!hayPacDe(anio)) return 0
   return (PAC_2026[pilar] ?? []).reduce((acc, n) => acc + n, 0)
 }
 

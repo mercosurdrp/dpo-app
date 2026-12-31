@@ -101,7 +101,7 @@ export function CapacitacionesCosto({
   function guardar() {
     setMsg(null)
     startTransition(async () => {
-      const res = await saveCostoConfig(cfg)
+      const res = await saveCostoConfig(cfg, anio)
       if ("error" in res) {
         setMsg("Error: " + res.error)
         return

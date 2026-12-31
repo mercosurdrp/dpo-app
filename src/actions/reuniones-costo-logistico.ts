@@ -1,5 +1,6 @@
 "use server"
 
+import { getMetaSueno } from "@/lib/sueno/meta"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
 import {
@@ -111,11 +112,14 @@ export async function getCostoLogisticoReunion(
         getCostoPorPdv(prev.anio, prev.mes),
         supabase
           .from("sueno_kpi_valores")
-          .select("valor_ytd, meta, gatillo")
+          .select("valor_ytd")
           .eq("anio", anio)
           .eq("kpi_key", "vlc_hl")
           .maybeSingle(),
       ])
+
+    // Con las metas heredadas si el año todavía no tiene las suyas.
+    const metaVlc = await getMetaSueno(supabase, "vlc_hl", anio)
 
     if ("error" in filasRes) return { error: filasRes.error }
     const filas = filasRes.data
@@ -202,8 +206,6 @@ export async function getCostoLogisticoReunion(
 
     const ytdRow = ytdRes.data as {
       valor_ytd: number | null
-      meta: number | null
-      gatillo: number | null
     } | null
 
     return {
@@ -219,8 +221,8 @@ export async function getCostoLogisticoReunion(
         anterior: { anio: prev.anio, mes: prev.mes, costoXHl: costoXHlPrev },
         ytd: {
           valor: ytdRow?.valor_ytd != null ? Number(ytdRow.valor_ytd) : null,
-          meta: ytdRow?.meta != null ? Number(ytdRow.meta) : null,
-          gatillo: ytdRow?.gatillo != null ? Number(ytdRow.gatillo) : null,
+          meta: metaVlc.meta,
+          gatillo: metaVlc.gatillo,
         },
         ciudades,
         lectura,

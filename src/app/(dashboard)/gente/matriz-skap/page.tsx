@@ -1,3 +1,4 @@
+import { anioDeParam } from "@/lib/anio"
 import { getMatrizRol, getAcciones, puedeEditarRol } from "@/actions/skap-habilidades"
 import { getPlanPac, sincronizarConPac } from "@/actions/skap-pac"
 import { getAvancePersonas } from "@/actions/skap-avance"
@@ -10,7 +11,7 @@ const ROLES_VALIDOS = ROLES_SKAP.map((r) => r.rol)
 export default async function MatrizSkapHabilidadesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ rol?: string }>
+  searchParams: Promise<{ rol?: string; anio?: string }>
 }) {
   const params = await searchParams
   const rol = (ROLES_VALIDOS.includes(params.rol as SkapRol) ? params.rol : "chofer") as SkapRol
@@ -23,7 +24,7 @@ export default async function MatrizSkapHabilidadesPage({
     getAcciones(rol),
     puedeEditarRol(rol),
     getPlanPac(rol),
-    getAvancePersonas(rol),
+    getAvancePersonas(rol, anioDeParam(params.anio)),
   ])
 
   if ("error" in matriz) {

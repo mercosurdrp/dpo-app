@@ -9,6 +9,7 @@
 // como respaldo. Reglas:
 //   - NO pisa con null: si el cálculo falla ese día, se conserva el respaldo
 //     anterior (no se toca la fila).
+//   - Crea las filas que falten del año en curso, sin meta.
 //   - Solo escribe `valor_ytd` + `updated_at` (el upsert onConflict no toca
 //     meta / gatillo / nota).
 //   - El cálculo EN VIVO sigue mandando en la lectura del árbol; esto solo
@@ -20,6 +21,8 @@
 // Corrida manual:
 //   curl -H "Authorization: Bearer $CRON_SECRET" .../api/sueno/cron-fallback-kpis
 
+import { asegurarFilasSueno } from "@/lib/sueno/meta"
+import { anioEnCurso } from "@/lib/anio"
 import { NextRequest, NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { tlpAnual, tiempoPdvAnual } from "@/lib/tlp/calc"
@@ -44,8 +47,11 @@ export async function GET(request: NextRequest) {
     )
   }
 
-  const year = new Date().getFullYear()
+  const year = anioEnCurso()
   const admin = createAdminClient()
+  // El 1° de enero no hay filas del año: se crean sin meta (se hereda al leer).
+  const errFilas = await asegurarFilasSueno(admin, year)
+  if (errFilas) console.error("[cron-fallback-kpis] filas del año:", errFilas)
   // Las funciones TLP tipan su cliente como el SSR client; el admin es
   // estructuralmente compatible (mismos `.from()`), se castea para el tipo.
   const sb = admin as unknown as Parameters<typeof tlpAnual>[0]

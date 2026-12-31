@@ -1,5 +1,7 @@
 "use client"
 
+import { PRIMER_ANIO, anioEnCurso, hoyArgentina } from "@/lib/anio"
+import { SelectorAnio } from "@/components/selector-anio"
 import { useState, useMemo, useTransition, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -80,6 +82,7 @@ function fmtFecha(fecha: string | null | undefined): string {
 }
 
 interface Props {
+  anio: number
   capacitaciones: CapacitacionConResumen[]
   canEdit: boolean
   /** Asistencia individual. Null para quien no puede verla (no es admin/auditor). */
@@ -135,6 +138,7 @@ function normalizePilar(pilar: string | null): string {
 }
 
 export function CapacitacionesClient({
+  anio,
   capacitaciones: initial,
   canEdit,
   asistenciaPorEmpleado,
@@ -164,20 +168,32 @@ export function CapacitacionesClient({
   })
 
   // Fecha local (no UTC): a la noche argentina toISOString() ya devuelve el día siguiente
+  // Corte del año elegido: hoy si es el que corre, el 31/12 si ya cerró.
   const hoy = useMemo(() => {
-    const d = new Date()
-    const pad = (n: number) => String(n).padStart(2, "0")
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  }, [])
+    const h = hoyArgentina()
+    const enCurso = Number(h.slice(0, 4))
+    if (anio < enCurso) return `${anio}-12-31`
+    return anio > enCurso ? `${anio}-01-01` : h
+  }, [anio])
+
+  const anios = useMemo(
+    () =>
+      [...new Set([...capacitaciones.map((c) => Number(c.fecha?.slice(0, 4))), anioEnCurso()])].filter(
+        (a) => a >= PRIMER_ANIO
+      ),
+    [capacitaciones]
+  )
 
   const withDerived = useMemo(
     () =>
-      capacitaciones.map((c) => ({
-        ...c,
-        estadoReal: estadoDerivado(c),
-        estadoManual: esEstadoManual(c),
-      })),
-    [capacitaciones]
+      capacitaciones
+        .filter((c) => c.fecha?.slice(0, 4) === String(anio))
+        .map((c) => ({
+          ...c,
+          estadoReal: estadoDerivado(c),
+          estadoManual: esEstadoManual(c),
+        })),
+    [capacitaciones, anio]
   )
 
   // Mismo insumo que el panel de asistencia: convocados = asistentes cargados.
@@ -286,7 +302,12 @@ export function CapacitacionesClient({
       if ("error" in result) {
         toast.error(result.error)
       } else {
-        toast.success("Capacitacion creada")
+        const anioNueva = form.fecha.slice(0, 4)
+        toast.success(
+          anioNueva === String(anio)
+            ? "Capacitacion creada"
+            : `Capacitacion creada: la ves eligiendo el año ${anioNueva}`
+        )
         const nueva: CapacitacionConResumen = {
           ...result.data,
           total_asistentes: 0,
@@ -358,8 +379,8 @@ export function CapacitacionesClient({
   const resAdh = useMemo(() => calcularAdherencia(withDerived, hoy), [withDerived, hoy])
   const resAsis = useMemo(() => calcularAsistencia(itemsAsistencia, hoy), [itemsAsistencia, hoy])
   const resCosto = useMemo(
-    () => (costoConfig ? calcularCosto(withDerived, costoConfig, Number(hoy.slice(0, 4)), hoy).pac.total : null),
-    [withDerived, costoConfig, hoy]
+    () => (costoConfig ? calcularCosto(withDerived, costoConfig, anio, hoy).pac.total : null),
+    [withDerived, costoConfig, anio, hoy]
   )
   const delMes = useMemo(() => {
     const mes = hoy.slice(0, 7)
@@ -384,6 +405,7 @@ export function CapacitacionesClient({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <SelectorAnio anio={anio} anios={anios} />
           <Link href="/capacitaciones/matriz-skap">
             <Button variant="outline">
               <ClipboardCheck className="mr-2 size-4" />
@@ -394,7 +416,7 @@ export function CapacitacionesClient({
             <Button
               variant="outline"
               onClick={() => {
-                window.location.href = "/api/capacitaciones/export"
+                window.location.href = `/api/capacitaciones/export?anio=${anio}`
               }}
             >
               <FileDown className="mr-2 size-4" />
@@ -520,6 +542,12 @@ export function CapacitacionesClient({
         </div>
       </div>
 
+      {withDerived.length === 0 && (
+        <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          Todavía no hay capacitaciones cargadas en {anio}.
+        </p>
+      )}
+
       {/* Tablero */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -640,6 +668,7 @@ export function CapacitacionesClient({
       {/* Presupuesto de costo — sólo admin/auditor (tiene sueldos) */}
       {costoConfig && ver("costo") && (
         <CapacitacionesCosto
+          key={anio}
           inicialAbierto
           capacitaciones={withDerived}
           config={costoConfig}
@@ -738,7 +767,7 @@ export function CapacitacionesClient({
       )}
 
       {/* Calendario de programación (respeta los filtros activos) */}
-      {ver("calendario") && <CapacitacionesCalendario capacitaciones={filtered} inicialAbierto />}
+      {ver("calendario") && <CapacitacionesCalendario key={anio} anio={anio} capacitaciones={filtered} inicialAbierto />}
 
       {/* Dialog: lista de capacitaciones realizadas */}
       <Dialog open={realizadasOpen} onOpenChange={setRealizadasOpen}>

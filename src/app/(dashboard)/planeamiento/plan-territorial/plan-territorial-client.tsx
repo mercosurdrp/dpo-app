@@ -1,5 +1,6 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
 import { useState, useTransition } from "react"
 import Link from "next/link"
 import {
@@ -350,6 +351,9 @@ export function PlanTerritorialClient({
             visita de los promotores y las de entrega, juntas, porque el día de
             visita define el día de pedido y ése el de reparto.
           </p>
+        </div>
+        <div className="ml-auto shrink-0">
+          <SelectorAnio anio={anio} />
         </div>
       </div>
 

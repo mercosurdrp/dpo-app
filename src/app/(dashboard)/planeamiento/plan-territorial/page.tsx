@@ -1,3 +1,4 @@
+import { anioDeParam } from "@/lib/anio"
 import { notFound } from "next/navigation"
 import { requireAuth } from "@/lib/session"
 import { createClient } from "@/lib/supabase/server"
@@ -21,11 +22,15 @@ export const dynamic = "force-dynamic"
 // promotores y las de entrega, juntas (el día de visita define el día de
 // pedido y ése el de reparto). Misiones tiene su propia versión (motor de
 // re-zonificación por k-means) en el repo dpo-distribuciones.
-export default async function PlanTerritorialPage() {
+export default async function PlanTerritorialPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string }>
+}) {
   if (IS_MISIONES) notFound()
   const profile = await requireAuth()
 
-  const anio = new Date().getFullYear()
+  const anio = anioDeParam((await searchParams).anio)
   const supabase = await createClient()
 
   const [territorio, escenarios, planes, revisiones, perfilesRes, archivos51] =

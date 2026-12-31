@@ -34,10 +34,12 @@ export function aniosHasta(desde = PRIMER_ANIO, hasta = anioEnCurso()): number[]
 export function anioDeParam(
   valor: string | string[] | undefined,
   desde = PRIMER_ANIO,
+  /** Para pantallas donde se carga por adelantado (cronogramas, planes). */
+  hasta = anioEnCurso(),
 ): number {
   const actual = anioEnCurso()
   const n = Number(Array.isArray(valor) ? valor[0] : valor)
-  return Number.isInteger(n) && n >= desde && n <= actual ? n : actual
+  return Number.isInteger(n) && n >= desde && n <= hasta ? n : actual
 }
 
 /** Último día a mirar de un año: hoy si es el que corre, 31/12 si ya cerró. */

@@ -1,5 +1,6 @@
 export const maxDuration = 60
 
+import { PRIMER_ANIO, anioDeParam, anioEnCurso, finDeAnio } from "@/lib/anio"
 import { NextRequest, NextResponse } from "next/server"
 import * as XLSX from "xlsx"
 import { createClient } from "@/lib/supabase/server"
@@ -22,7 +23,7 @@ import {
   hojaAdherenciaPersona,
   hojaAsistencia,
 } from "@/lib/capacitacion-asistencia-xlsx"
-import { HAY_PAC, META_CUMPLIMIENTO, PAC_2026_ORIGEN, PAC_2026_TOTAL } from "@/lib/pac-2026"
+import { HAY_PAC, META_CUMPLIMIENTO, hayPacDe, PAC_2026_ORIGEN, PAC_2026_TOTAL } from "@/lib/pac-2026"
 import type {
   Capacitacion,
   AsistenciaConEmpleado,
@@ -64,7 +65,7 @@ function fmtDateTime(iso: string | null | undefined): string {
   return fmtRealAR.format(d).replace(", ", " ")
 }
 
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
     const supabase = await createClient()
 
@@ -86,9 +87,16 @@ export async function GET(_req: NextRequest) {
       return NextResponse.json({ error: "Sin permisos" }, { status: 403 })
     }
 
+    const anio = anioDeParam(
+      req.nextUrl.searchParams.get("anio") ?? undefined,
+      PRIMER_ANIO,
+      anioEnCurso() + 1,
+    )
     const { data: capsData, error: capsError } = await supabase
       .from("capacitaciones")
       .select("*")
+      .gte("fecha", `${anio}-01-01`)
+      .lte("fecha", `${anio}-12-31`)
       .order("fecha", { ascending: false })
 
     if (capsError) {
@@ -177,7 +185,7 @@ export async function GET(_req: NextRequest) {
     const filasEmpleado: FilaAsistenciaEmpleado[] = []
     const empleadosRef = new Map<string, EmpleadoRef>()
 
-    const today = new Date().toISOString().slice(0, 10)
+    const today = anio > anioEnCurso() ? `${anio}-01-01` : finDeAnio(anio)
     for (const c of caps) {
       const list = asistByCap.get(c.id) ?? []
       const aprobados = list.filter((a) => a.resultado === "aprobado").length
@@ -355,7 +363,7 @@ export async function GET(_req: NextRequest) {
 
     const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer
 
-    const filename = `capacitaciones_${today}.xlsx`
+    const filename = `capacitaciones_${anio}_al_${today}.xlsx`
 
     return new Response(new Uint8Array(buf), {
       status: 200,
@@ -429,7 +437,7 @@ function hojaAdherencia(items: ItemAdherencia[], today: string) {
         ? `Se pueden caer ${a.margen} de las ${a.totalAnual - a.cumplidasAnual} pendientes`
         : `Meta inalcanzable: faltan ${-a.margen} fechas por calendarizar`,
     ],
-    ...(HAY_PAC ? [["PAC aprobado (plan)", PAC_2026_TOTAL, PAC_2026_ORIGEN]] : []),
+    ...(hayPacDe(a.anio) ? [["PAC aprobado (plan)", PAC_2026_TOTAL, PAC_2026_ORIGEN]] : []),
     [],
     ["AVANCE MES A MES"],
     sinPac(["Mes", "PAC (plan)", "Calendarizadas", "Vencidas", "Cumplidas", "Adelantadas", "Atrasadas", "Adherencia %"]),

@@ -1,5 +1,6 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { Check, ChevronDown, ChevronRight, Pencil, Target, X } from "lucide-react"
@@ -87,6 +88,7 @@ export function AvanceTab({ avance, rol, canEdit }: { avance: AvanceRol | null; 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border bg-slate-50 px-3 py-2 text-sm text-slate-600">
+        <SelectorAnio anio={anioPdp} />
         <span>
           Avance promedio <b className={colorAvance(prom).text}>{pctTxt(prom)}</b>
           <span className="text-slate-400"> ({conPlan.length} con plan)</span>

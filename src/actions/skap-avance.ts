@@ -3,6 +3,7 @@
 // Avance por persona: su plan de acción SKAP (acciones de formación) + sus
 // PDP de Desempeño (los importa rrhh-app a app_config `des:pdp:<año>`).
 
+import { anioEnCurso } from "@/lib/anio"
 import { revalidatePath } from "next/cache"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getProfile, requireAuth } from "@/lib/session"
@@ -47,10 +48,12 @@ async function leerPdp(anio: number): Promise<ObjetivoPdp[] | null> {
   }
 }
 
-export async function getAvancePersonas(rol: SkapRol): Promise<Result<AvanceRol>> {
+export async function getAvancePersonas(
+  rol: SkapRol,
+  anio: number = anioEnCurso(),
+): Promise<Result<AvanceRol>> {
   try {
     await requireAuth()
-    const anio = new Date().getFullYear()
     const [matriz, acciones, pdp, manuales] = await Promise.all([
       getMatrizRol(rol),
       leerAcciones(rol),

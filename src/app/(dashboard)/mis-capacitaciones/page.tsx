@@ -1,3 +1,4 @@
+import { anioDeParam } from "@/lib/anio"
 import { Suspense } from "react"
 import { getMisCapacitaciones } from "@/actions/capacitaciones"
 import { getProfile } from "@/lib/session"
@@ -15,7 +16,12 @@ import { getNovedadesVigentes } from "@/actions/novedades"
 import { NovedadesCartelera } from "@/components/portal/novedades-cartelera"
 import { MisCapacitacionesClient } from "./mis-capacitaciones-client"
 
-export default async function MisCapacitacionesPage() {
+export default async function MisCapacitacionesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string }>
+}) {
+  const anioSueno = anioDeParam((await searchParams).anio)
   const [result, profile, reunionRes, warehouseRes, logisticaRes, dashRes, entregaRes, sobreRes, mi5sRes, novedadesRes, formacionRes] = await Promise.all([
     getMisCapacitaciones(),
     getProfile(),
@@ -57,8 +63,8 @@ export default async function MisCapacitacionesPage() {
   return (
     <>
       <NovedadesCartelera novedades={"data" in novedadesRes ? novedadesRes.data : []} />
-      <Suspense fallback={<SuenoSkeleton />}>
-        <SuenoSection />
+      <Suspense key={anioSueno} fallback={<SuenoSkeleton />}>
+        <SuenoSection anio={anioSueno} />
       </Suspense>
       <MisCapacitacionesClient
         capacitaciones={result.data}

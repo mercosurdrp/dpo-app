@@ -1,5 +1,6 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { setSaldoVacaciones } from "@/actions/rrhh-licencias"
@@ -42,6 +43,9 @@ export function ConfiguracionClient({ tipos, empleados, saldos, anio }: Props) {
     <div className="p-4 md:p-6">
       <h1 className="mb-3 text-2xl font-bold text-slate-900">Configuración RRHH</h1>
 
+      <div className="float-right">
+        <SelectorAnio anio={anio} />
+      </div>
       <div className="mb-4 inline-flex rounded-lg border border-slate-200 bg-white">
         <button
           type="button"

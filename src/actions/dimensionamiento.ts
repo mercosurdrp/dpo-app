@@ -8,6 +8,7 @@
  * instalada → camiones necesarios, ocupación y KPIs (dropsize, % no ruteado).
  */
 
+import { getMetaSueno } from "@/lib/sueno/meta"
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { createAcarreoClient } from "@/lib/supabase/acarreo"
@@ -1251,8 +1252,9 @@ export async function getDatosDimensionamiento(): Promise<Result<DimData>> {
               vlc.hlMes = Number(ult.detalle)
             }
             const { data: kv } = await supabase
-              .from("sueno_kpi_valores").select("valor_ytd, meta").eq("kpi_key", "vlc_hl").eq("anio", anioActual).maybeSingle()
-            if (kv) { vlc.ytd = Number(kv.valor_ytd); vlc.meta = Number(kv.meta) }
+              .from("sueno_kpi_valores").select("valor_ytd").eq("kpi_key", "vlc_hl").eq("anio", anioActual).maybeSingle()
+            if (kv?.valor_ytd != null) vlc.ytd = Number(kv.valor_ytd)
+            vlc.meta = (await getMetaSueno(supabase, "vlc_hl", anioActual)).meta
           } catch {
             // el KPI del Árbol del Sueño no está disponible → se muestra solo el incremental
           }

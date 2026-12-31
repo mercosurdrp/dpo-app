@@ -1,5 +1,6 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
 import { useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import {
@@ -130,7 +131,8 @@ export function HuellaClient({
             Inventario de emisiones GHG Protocol (alcances 1, 2 y 3) armado desde los sistemas de la empresa.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <SelectorAnio anio={anio} />
           {/* Línea de base: informe con gráficos y conclusión, corte ene–jul 2026.
               Queda fijo como primera medición; el informe vigente se saca con
               «Imprimir / PDF» (pestaña Informe, siempre al mes actual). */}

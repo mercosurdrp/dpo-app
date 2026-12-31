@@ -1,5 +1,6 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import {
@@ -86,6 +87,9 @@ export function MisSolicitudesClient({ solicitudes, tipos, saldo, anio }: Props)
 
       {/* Saldo */}
       <div className="mb-4 rounded-lg border border-slate-200 bg-white p-4">
+        <div className="float-right">
+          <SelectorAnio anio={anio} />
+        </div>
         <p className="text-xs uppercase tracking-wider text-slate-500">
           Saldo de vacaciones {anio}
         </p>

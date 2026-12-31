@@ -1,5 +1,11 @@
 "use server"
 
+import {
+  asegurarFilasSueno,
+  leerMetasSueno,
+  type MetaSueno,
+} from "@/lib/sueno/meta"
+import { anioEnCurso } from "@/lib/anio"
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth, requireRole } from "@/lib/session"
@@ -135,10 +141,6 @@ async function fetchMensualesDelAnio(
   return out
 }
 
-function anioActual(): number {
-  return new Date().getFullYear()
-}
-
 /**
  * Devuelve los 17 nodos del árbol enriquecidos con los valores cargados para
  * el año. Resiliente: si la tabla aún no existe en esta Supabase (PGRST205),
@@ -149,7 +151,7 @@ export async function getSuenoArbol(
 ): Promise<{ data: { anio: number; nodos: SuenoNodo[] } } | { error: string }> {
   try {
     await requireAuth()
-    const year = anio ?? anioActual()
+    const year = anio ?? anioEnCurso()
     // El recálculo anual es carísimo (TLP + PDV + ruta + OTIF sobre todo el
     // año) y el resultado es el mismo para cualquier usuario → se cachea por
     // año con single-flight. Ver lib/sueno/arbol-cache.ts.
@@ -179,6 +181,11 @@ async function computarArbolSueno(
     const byKey = new Map<string, ValorRow>()
     for (const r of (data ?? []) as ValorRow[]) byKey.set(r.kpi_key, r)
 
+    // Año sin metas propias → las del último año que las tuvo.
+    const metas = await leerMetasSueno(supabase, year).catch(
+      () => new Map<string, MetaSueno>(),
+    )
+
     // KPIs externos (fuente en deposito-esteban): traen su valor anual en vivo.
     // Si el depósito no responde, se cae al valor persistido en la tabla.
     const externos = await resolverValoresExternos(year)
@@ -201,7 +208,8 @@ async function computarArbolSueno(
 
     const nodos: SuenoNodo[] = ARBOL_SUENO.map((cfg) => {
       const row = byKey.get(cfg.key)
-      const meta = row?.meta ?? cfg.metaDefault
+      const vigente = metas.get(cfg.key)
+      const meta = vigente?.meta ?? cfg.metaDefault
       const externoVal =
         cfg.key === "tlp"
           ? (tlpVivo?.ytd ?? null)
@@ -231,8 +239,8 @@ async function computarArbolSueno(
       // queda sólo como referencia en el detalle (referenciaLy), no manda el
       // semáforo.
       const referenciaLy = externos.get(cfg.key)?.metaLy ?? null
-      const gatillo = row?.gatillo ?? null
-      const mejorSi = row?.mejor_si ?? cfg.mejorSi
+      const gatillo = vigente?.gatillo ?? null
+      const mejorSi = vigente?.mejorSi ?? cfg.mejorSi
       return {
         ...cfg,
         mejorSi,
@@ -325,7 +333,7 @@ export async function getSuenoDetalle(
 ): Promise<{ data: SuenoDetalle } | { error: string }> {
   try {
     await requireAuth()
-    const year = anio ?? anioActual()
+    const year = anio ?? anioEnCurso()
     const cfg = ARBOL_SUENO.find((n) => n.key === kpiKey)
     if (!cfg) return { error: "KPI desconocido" }
 
@@ -549,8 +557,11 @@ export async function refreshSuenoAuto(
 ): Promise<{ ok: true } | { error: string }> {
   try {
     await requireRole(["admin"])
-    const year = anio ?? anioActual()
+    const year = anio ?? anioEnCurso()
     const supabase = await createClient()
+    // En un año nuevo faltan las filas y el refresh sólo actualiza.
+    const errFilas = await asegurarFilasSueno(supabase, year)
+    if (errFilas) return { error: errFilas }
     const { error } = await supabase.rpc("sueno_kpi_refresh", { p_anio: year })
     if (error) return { error: error.message }
 
@@ -589,7 +600,7 @@ export async function getSuenoMensual(
   try {
     await requireAuth()
     if (!esKpiManualMensual(kpiKey)) return { data: [] }
-    const year = anio ?? anioActual()
+    const year = anio ?? anioEnCurso()
     const supabase = await createClient()
     const { data, error } = await supabase
       .from("sueno_kpi_mensual")
@@ -621,7 +632,7 @@ export async function setSuenoMensual(input: {
 }): Promise<{ ok: true; valorYtd: number | null } | { error: string }> {
   try {
     const profile = await requireRole(["admin"])
-    const year = input.anio ?? anioActual()
+    const year = input.anio ?? anioEnCurso()
 
     if (!esKpiManualMensual(input.kpi_key)) {
       return { error: "Este KPI no admite carga mensual manual" }
@@ -659,6 +670,10 @@ export async function setSuenoMensual(input: {
         .in("mes", aBorrar)
       if (error) return { error: error.message }
     }
+
+    // Año nuevo: que la fila nazca con el sentido correcto del semáforo.
+    const errFilas = await asegurarFilasSueno(supabase, year)
+    if (errFilas) return { error: errFilas }
 
     // Recalcular el YTD desde lo que quedó en la tabla y persistirlo en
     // sueno_kpi_valores (así el resto de la app sigue leyendo valor_ytd).
@@ -707,7 +722,7 @@ export async function setSuenoValor(input: {
 }): Promise<{ ok: true } | { error: string }> {
   try {
     const profile = await requireRole(["admin"])
-    const year = input.anio ?? anioActual()
+    const year = input.anio ?? anioEnCurso()
 
     // Validar que el kpi_key exista en la topología
     if (!ARBOL_SUENO.some((n) => n.key === input.kpi_key)) {

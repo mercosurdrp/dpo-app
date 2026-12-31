@@ -1,3 +1,5 @@
+import { anioEnCurso } from "@/lib/anio"
+
 /**
  * Ventanas de datos del seguimiento de flota (disponibilidad y utilización).
  *
@@ -9,11 +11,13 @@
  * una auditoría.
  */
 
-/** Días ruteados a traer (~13 meses): es la base de la utilización. */
+/**
+ * Días ruteados a traer: el año anterior completo y lo que va de éste. Es la
+ * base de la utilización. Va por año calendario para que el año que cerró se
+ * pueda ver entero durante todo el siguiente.
+ */
 export function ventanaRuteoDesde(): string {
-  const d = new Date()
-  d.setMonth(d.getMonth() - 13)
-  return d.toISOString().slice(0, 10)
+  return `${anioEnCurso() - 1}-01-01`
 }
 
 /**

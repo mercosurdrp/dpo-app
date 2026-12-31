@@ -1,9 +1,16 @@
+import { PRIMER_ANIO, anioDeParam, anioEnCurso } from "@/lib/anio"
 import { getAsistenciaEmpleados, getCapacitaciones, getMisCapacitaciones } from "@/actions/capacitaciones"
 import { getProfile } from "@/lib/session"
 import { getCostoConfig } from "@/actions/capacitacion-costo"
 import { CapacitacionesClient } from "./capacitaciones-client"
 
-export default async function CapacitacionesPage() {
+export default async function CapacitacionesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string }>
+}) {
+  // Se puede mirar el que viene: el cronograma se carga por adelantado.
+  const anio = anioDeParam((await searchParams).anio, PRIMER_ANIO, anioEnCurso() + 1)
   const [result, profile, mias] = await Promise.all([
     getCapacitaciones(),
     getProfile(),
@@ -27,7 +34,7 @@ export default async function CapacitacionesPage() {
   const asistencia = canEdit ? await getAsistenciaEmpleados() : null
   const porEmpleado = asistencia && !("error" in asistencia) ? asistencia.data : null
   // El presupuesto de costo tiene sueldos: sólo admin/auditor.
-  const costo = canEdit ? await getCostoConfig() : null
+  const costo = canEdit ? await getCostoConfig(anio) : null
   const costoConfig = costo && "data" in costo ? costo.data : null
   const misPendientes =
     "data" in mias
@@ -36,6 +43,7 @@ export default async function CapacitacionesPage() {
 
   return (
     <CapacitacionesClient
+      anio={anio}
       capacitaciones={result.data}
       canEdit={canEdit}
       asistenciaPorEmpleado={porEmpleado}

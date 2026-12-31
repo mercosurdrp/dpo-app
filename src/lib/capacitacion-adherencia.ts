@@ -1,4 +1,4 @@
-import { HAY_PAC, META_CUMPLIMIENTO, PAC_2026, pacDelMes, pacDelPilar } from "@/lib/pac-2026"
+import { META_CUMPLIMIENTO, PAC_2026, hayPacDe, pacDelMes, pacDelPilar } from "@/lib/pac-2026"
 import type { EstadoCapacitacion } from "@/types/database"
 
 /**
@@ -135,7 +135,7 @@ export function calcularAdherencia(
     const delMes = delAnio.filter((c) => Number(c.fecha.slice(5, 7)) - 1 === m)
     const venc = delMes.filter((c) => c.fecha <= today)
     const cump = venc.filter((c) => c.estadoReal === "completada").length
-    const pac = pacDelMes(m)
+    const pac = pacDelMes(m, anio)
     if (delMes.length === 0 && pac === 0) continue
     porMes.push({
       mes: m,
@@ -151,7 +151,7 @@ export function calcularAdherencia(
 
   const pilares = new Set<string>([
     ...delAnio.map((c) => normalizePilar(c.pilar)),
-    ...(HAY_PAC ? Object.keys(PAC_2026) : []),
+    ...(hayPacDe(anio) ? Object.keys(PAC_2026) : []),
   ])
   const porPilar: PilarAdherencia[] = [...pilares]
     .map((pilar) => {
@@ -166,7 +166,7 @@ export function calcularAdherencia(
         adelantadas: delPilar.filter((c) => c.estadoReal === "completada").length - cump,
         atrasadas: venc.length - cump,
         adherencia: pct(cump, venc.length),
-        pac: pacDelPilar(pilar),
+        pac: pacDelPilar(pilar, anio),
       }
     })
     .filter((p) => p.calendarizadas > 0 || p.pac > 0)
@@ -179,7 +179,7 @@ export function calcularAdherencia(
     (c) => Number(c.fecha.slice(5, 7)) - 1 <= ultimoMesCerrado
   )
   let pacYtd = 0
-  for (let m = 0; m <= ultimoMesCerrado; m++) pacYtd += pacDelMes(m)
+  for (let m = 0; m <= ultimoMesCerrado; m++) pacYtd += pacDelMes(m, anio)
 
   return {
     anio,

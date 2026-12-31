@@ -1,3 +1,4 @@
+import { anioDeParam } from "@/lib/anio"
 import { Suspense } from "react"
 import { getDashboardData } from "@/actions/dashboard"
 import { getDevolucion } from "@/actions/devolucion"
@@ -9,7 +10,12 @@ import { HomeClient } from "./home-client"
 
 const META_GLOBAL_FALLBACK = 0.73
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string }>
+}) {
+  const anioSueno = anioDeParam((await searchParams).anio)
   const supabase = await createClient()
 
   const [pilaresRes, data, devolucionRes] = await Promise.all([
@@ -79,8 +85,8 @@ export default async function DashboardPage() {
 
         {/* Árbol del Sueño (KPIs del año) — server component existente, trae su
             propia card blanca con header navy: funciona tal cual sobre el fondo */}
-        <Suspense fallback={<SuenoSkeleton />}>
-          <SuenoSection />
+        <Suspense key={anioSueno} fallback={<SuenoSkeleton />}>
+          <SuenoSection anio={anioSueno} />
         </Suspense>
       </div>
     </div>

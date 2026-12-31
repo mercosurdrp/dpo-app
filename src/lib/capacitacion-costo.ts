@@ -24,6 +24,26 @@ import type { EstadoCapacitacion } from "@/types/database"
 
 export const CLAVE_COSTO_CONFIG = "capacitaciones:presupuesto_costo"
 
+/** Un juego de parámetros por año; 2026 conserva la clave original. */
+export function claveCostoConfig(anio: number): string {
+  return anio <= 2026 ? CLAVE_COSTO_CONFIG : `${CLAVE_COSTO_CONFIG}:${anio}`
+}
+
+/**
+ * Punto de partida de un año sin parámetros propios: sueldos y horas del
+ * anterior, pero con el PAC y el presupuesto oficial en cero (los de otro año
+ * no son plan de éste).
+ */
+export function costoConfigHeredada(cfg: CostoConfig): CostoConfig {
+  return {
+    ...cfg,
+    oficialPxQ: cfg.oficialPxQ.map(() => 0),
+    pac: Object.fromEntries(
+      Object.entries(cfg.pac).map(([k, p]) => [k, { ...p, cant: p.cant.map(() => 0) }]),
+    ),
+  }
+}
+
 export const PILARES_COSTO = [
   "Seguridad",
   "Gente",

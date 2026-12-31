@@ -230,7 +230,7 @@ export function SeguimientoFlota({
    *
    * 🚨 Un año se ofrece SÓLO si hay días ruteados para todos sus meses. El
    * ruteo es la base del cálculo —define los días laborales y gana sobre
-   * cualquier parada— y la página lo trae de los últimos ~13 meses
+   * cualquier parada— y la página lo trae desde enero del año anterior
    * (`ventanaRuteoDesde`), así que un año más viejo mostraría una utilización
    * casi en cero por falta de dato, no porque los camiones no hayan salido. Un
    * acumulado que miente es peor que no tenerlo.

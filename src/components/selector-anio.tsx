@@ -17,6 +17,7 @@ export function SelectorAnio({
   anios,
   onChange,
   quitar = [],
+  className = "text-slate-600",
 }: {
   anio: number
   /** Primer año con datos de esta pantalla. */
@@ -26,6 +27,8 @@ export function SelectorAnio({
   onChange?: (anio: number) => void
   /** Parámetros de la URL que dejan de valer al cambiar de año. */
   quitar?: string[]
+  /** Color de la etiqueta (sobre fondo oscuro: "text-white"). */
+  className?: string
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -45,7 +48,7 @@ export function SelectorAnio({
   }
 
   return (
-    <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-600">
+    <label className={`inline-flex items-center gap-2 text-sm font-medium ${className}`}>
       Año
       <select
         value={anio}
