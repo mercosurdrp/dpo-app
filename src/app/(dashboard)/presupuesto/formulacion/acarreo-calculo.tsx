@@ -143,7 +143,7 @@ export function AcarreoCalculo({
     const lista = reemplaza.map((l) => `• ${l.detalle ?? l.rubro}`).join("\n")
     if (
       confirm(
-        `Se cargan flete y RDF por planta desde este cálculo.` +
+        `Se carga un renglón de flete y uno de RDF, con el total de todas las plantas.` +
           (reemplaza.length ? `\n\nReemplazan a estas líneas:\n${lista}` : ""),
       )
     ) {

@@ -10,6 +10,7 @@
  * «De dónde sale» del paquete. Sin "use server": lo usan pantalla, actions y PDF.
  */
 import {
+  MESES_CORTOS,
   esVolumenCerveza,
   indiceInflacion,
   num,
@@ -267,32 +268,38 @@ export interface LineaCalculada {
 
 const n0 = (v: number) => Math.round(v).toLocaleString("es-AR")
 
-/** Una línea de flete y una de RDF (en negativo) por planta. */
+/**
+ * Un solo renglón de flete y uno de RDF (en negativo) para el presupuesto. El
+ * detalle por planta queda en «De dónde sale»: así lo lee la gerencia (decisión
+ * de Sebastián, 31/12/2026). P es el promedio por viaje, para que P × Q dé el total.
+ */
 export function lineasDelCalculo(c: CalculoAcarreo, s: SupuestosAcarreo): LineaCalculada[] {
-  const cuenta = (p: FilaPlanta) => {
-    const hl = `${n0(sumar(c.hl[p.producto]))} HL de ${enMinuscula(p.producto)} ÷ ${n0(s.hlEquipo[p.producto])} HL por equipo`
-    return p.producto === "ung"
-      ? `${hl}, ${s.repartoUng[p.id as (typeof PLANTAS_UNG)[number]].toLocaleString("es-AR")} % a ${p.nombre}`
-      : hl
+  if (sumar(c.totalViajes) === 0) return []
+  const promedio = (total: number[]) =>
+    total.map((v, i) => (c.totalViajes[i] > 0 ? Math.round((v / c.totalViajes[i]) * 100) / 100 : 0))
+  const aumentos = (a: number[]) => {
+    const partes = a.flatMap((v, i) => (v ? [`${MESES_CORTOS[i].toLowerCase()} ${v.toLocaleString("es-AR")} %`] : []))
+    return partes.length > 0 ? `Aumentos: ${partes.join(", ")}.` : "Sin aumentos."
   }
-  const viajan = c.plantas.filter((p) => sumar(p.viajes) > 0)
+  const viajes = `Q: ${n0(sumar(c.totalViajes))} viajes, ${n0(sumar(c.retornable))} de retornable y ${n0(sumar(c.noRetornable))} de no retornable.`
+  const detalle = "Detalle por planta en «De dónde sale»."
   return [
-    ...viajan.map((p) => ({
+    {
       rubro: RUBRO_FLETE,
-      detalle: `Flete ${p.nombre} (${enMinuscula(p.producto)})`,
+      detalle: "Flete de acarreo",
       driver: "Viajes",
-      p: p.fleteViaje,
-      q: p.viajes,
-      justificacion: `Q: ${cuenta(p)}. P: tarifa por viaje $ ${n0(s.tarifas[p.id].flete)} más los aumentos. Sale de «De dónde sale».`,
-    })),
-    ...viajan.map((p) => ({
+      p: promedio(c.flete),
+      q: c.totalViajes,
+      justificacion: `${viajes} P: flete promedio por viaje, con una tarifa única por planta. ${aumentos(s.aumentoFlete)} ${detalle}`,
+    },
+    {
       rubro: RUBRO_RDF,
-      detalle: `RDF ${p.nombre} (${enMinuscula(p.producto)})`,
+      detalle: "RDF que reconoce Quilmes",
       driver: "Viajes",
-      p: p.rdfViaje.map((v) => -v),
-      q: p.viajes,
-      justificacion: `Q: ${cuenta(p)}. P: ${s.tarifas[p.id].paletas} paletas × $ ${n0(s.tarifas[p.id].rdfPaleta)} más los aumentos. Sale de «De dónde sale».`,
-    })),
+      p: promedio(c.rdf).map((v) => -v),
+      q: c.totalViajes,
+      justificacion: `${viajes} P: RDF promedio por viaje. ${aumentos(s.aumentoRdf)} ${detalle}`,
+    },
   ]
 }
 
