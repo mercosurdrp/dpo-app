@@ -1,5 +1,6 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -74,6 +75,10 @@ interface KpiData {
 }
 
 interface Props {
+  anio: number
+  /** Último día del período: hoy, o el 31/12 si el año ya cerró. */
+  hasta: string
+  /** Trae además los tres meses previos al año, para el detalle por camión. */
   kpis: KpiData
   checklists: ChecklistVehiculo[]
   vehiculos: CatalogoVehiculo[]
@@ -134,24 +139,29 @@ function formatHora(isoStr: string) {
   return d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })
 }
 
-export function TiempoRutaClient({ kpis, vehiculos, clientes, planes }: Props) {
+export function TiempoRutaClient({ anio, hasta, kpis, vehiculos, clientes, planes }: Props) {
   const [tab, setTab] = useState("semanal")
   // Vista oficial = ajustada por traslado y todas las zonas (la que pide planes).
   const [ajustar, setAjustar] = useState(true)
   const [zona, setZona] = useState("todas")
-  const vista = useMemo(
-    () => calcularTiempoRuta(filtrarPorZona(kpis.retornos, zona), ajustar),
-    [kpis.retornos, zona, ajustar],
+  const retornos = useMemo(
+    () => kpis.retornos.filter((r) => r.fecha.startsWith(`${anio}-`)),
+    [kpis.retornos, anio],
   )
-  const sinDato = kpis.retornos.filter((r) => !r.ruta).length
+  const mensualOficial = useMemo(() => calcularTiempoRuta(retornos, true).mensual, [retornos])
+  const vista = useMemo(
+    () => calcularTiempoRuta(filtrarPorZona(retornos, zona), ajustar),
+    [retornos, zona, ajustar],
+  )
+  const sinDato = retornos.filter((r) => !r.ruta).length
   // La lista de abajo sigue al filtro de zona: los 50 retornos más recientes de la zona elegida.
   const ultimos = useMemo(
     () =>
-      filtrarPorZona(kpis.retornos, zona)
+      filtrarPorZona(retornos, zona)
         .slice()
         .sort((a, b) => (b.fecha + (b.hora ?? "")).localeCompare(a.fecha + (a.hora ?? "")))
         .slice(0, 50),
-    [kpis.retornos, zona],
+    [retornos, zona],
   )
   const lejanas = Object.entries(AJUSTE_TRASLADO_MINUTOS)
     .map(([ruta, min]) => `${ruta} −${min / 60} h`)
@@ -183,7 +193,8 @@ export function TiempoRutaClient({ kpis, vehiculos, clientes, planes }: Props) {
             Tiempo en Ruta (puerta a puerta) — Pilar Entrega 1.2
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <SelectorAnio anio={anio} />
           <Button
             variant="outline"
             onClick={() => {
@@ -454,7 +465,7 @@ export function TiempoRutaClient({ kpis, vehiculos, clientes, planes }: Props) {
         </TabsContent>
 
         <TabsContent value="ciudad">
-          <DetalleCiudadCamion retornos={kpis.retornos} ajustar={ajustar} />
+          <DetalleCiudadCamion hoy={hasta} retornos={kpis.retornos} ajustar={ajustar} />
         </TabsContent>
 
         {clientes && !clientes.sinDatos && (
@@ -470,7 +481,7 @@ export function TiempoRutaClient({ kpis, vehiculos, clientes, planes }: Props) {
         )}
       </Tabs>
 
-      <PlanesTiempoRuta mensual={kpis.mensual} metaMinutos={kpis.metaMinutos} planes={planes} />
+      <PlanesTiempoRuta mensual={mensualOficial} metaMinutos={kpis.metaMinutos} planes={planes} />
 
       {/* Recent retorno checklists */}
       <Card>

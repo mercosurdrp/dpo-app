@@ -366,6 +366,8 @@ export async function getTmlMatinalDeRegistros(
 }
 
 export async function getTmlKpis(filters?: {
+  /** Un año entero. Trae también el anterior, sólo para el comparativo. */
+  anio?: number
   fechaDesde?: string
   fechaHasta?: string
   dominio?: string
@@ -392,7 +394,8 @@ export async function getTmlKpis(filters?: {
     // Paginado: Supabase corta en 1000 filas y hay más de 1000 egresos — sin
     // esto, el orden ascendente dejaba afuera los registros MÁS NUEVOS y los
     // gráficos quedaban congelados en el pasado.
-    const registros: RegistroVehiculo[] = []
+    const todos: RegistroVehiculo[] = []
+    const anio = filters?.anio
     const PAGE = 1000
     for (let from = 0; ; from += PAGE) {
       let query = supabase
@@ -404,6 +407,7 @@ export async function getTmlKpis(filters?: {
         .order("id", { ascending: true })
         .range(from, from + PAGE - 1)
 
+      if (anio) query = query.gte("fecha", `${anio - 1}-01-01`).lte("fecha", `${anio}-12-31`)
       if (filters?.fechaDesde) query = query.gte("fecha", filters.fechaDesde)
       if (filters?.fechaHasta) query = query.lte("fecha", filters.fechaHasta)
       if (filters?.dominio) query = query.eq("dominio", filters.dominio)
@@ -412,9 +416,12 @@ export async function getTmlKpis(filters?: {
       const { data, error } = await query
       if (error) return { error: error.message }
       const page = (data || []) as RegistroVehiculo[]
-      registros.push(...page)
+      todos.push(...page)
       if (page.length < PAGE) break
     }
+    const registros = anio
+      ? todos.filter((r) => r.fecha.startsWith(`${anio}-`))
+      : todos
 
     if (registros.length === 0) {
       return {
@@ -534,14 +541,29 @@ export async function getTmlKpis(filters?: {
     }
 
     // YoY: últimos 12 meses calendario vs mismo mes año anterior
+    // (con un año elegido, los 12 meses de ese año).
     const today = new Date()
     const ventana: Array<{ year: number; mes: number }> = []
     for (let i = 11; i >= 0; i--) {
-      const d = new Date(today.getFullYear(), today.getMonth() - i, 1)
+      const d = anio
+        ? new Date(anio, 11 - i, 1)
+        : new Date(today.getFullYear(), today.getMonth() - i, 1)
       ventana.push({ year: d.getFullYear(), mes: d.getMonth() + 1 })
     }
-    const mensualByKey = new Map<string, TmlMensual>()
-    for (const m of mensual) mensualByKey.set(`${m.year}-${m.mes}`, m)
+    const mensualByKey = new Map<string, Pick<TmlMensual, "promedio_tml" | "pct_dentro_meta">>()
+    const tmlsPorMes = new Map<string, number[]>()
+    for (const r of todos) {
+      const k = `${Number(r.fecha.slice(0, 4))}-${Number(r.fecha.slice(5, 7))}`
+      const lista = tmlsPorMes.get(k) ?? []
+      lista.push(r.tml_minutos!)
+      tmlsPorMes.set(k, lista)
+    }
+    for (const [k, l] of tmlsPorMes) {
+      mensualByKey.set(k, {
+        promedio_tml: Math.round(l.reduce((a, b) => a + b, 0) / l.length),
+        pct_dentro_meta: Math.round((l.filter((t) => t <= TML_META_MINUTOS).length / l.length) * 100),
+      })
+    }
     const comparadoYoY: TmlMesComparado[] = ventana.map(({ year, mes }) => {
       const cur = mensualByKey.get(`${year}-${mes}`)
       const prev = mensualByKey.get(`${year - 1}-${mes}`)

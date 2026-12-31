@@ -61,15 +61,16 @@ function hhmm(min: number): string {
 }
 
 interface Props {
+  /** Día desde el que se cuentan los períodos. */
+  hoy: string
   retornos: RetornoRuta[]
   ajustar: boolean
 }
 
-export function DetalleCiudadCamion({ retornos, ajustar }: Props) {
+export function DetalleCiudadCamion({ hoy, retornos, ajustar }: Props) {
   const [periodo, setPeriodo] = useState<Periodo>("3meses")
   const [ciudad, setCiudad] = useState<string | null>(null)
   const [camion, setCamion] = useState<string | null>(null)
-  const hoy = useMemo(() => new Date().toISOString().slice(0, 10), [])
 
   const base = useMemo(() => filtrarPeriodo(retornos, periodo, hoy), [retornos, periodo, hoy])
   const enCiudad = useMemo(

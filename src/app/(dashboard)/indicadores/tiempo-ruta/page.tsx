@@ -1,3 +1,4 @@
+import { anioDeParam, finDeAnio } from "@/lib/anio"
 import { getTiempoRutaKpis, getChecklists } from "@/actions/checklist-vehiculos"
 import { getVehiculos } from "@/actions/registros-vehiculos"
 import { getTiempoRutaClientes } from "@/actions/tiempo-ruta-cliente"
@@ -6,15 +7,21 @@ import { TiempoRutaClient } from "./tiempo-ruta-client"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 
-export default async function TiempoRutaPage() {
+export default async function TiempoRutaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string }>
+}) {
+  const anio = anioDeParam((await searchParams).anio)
   // El detalle por PDV se mira sobre el año corrido: con menos historia la mediana
   // por cliente queda armada con 4-5 visitas y no aguanta una discusión.
-  const hoy = new Date().toISOString().slice(0, 10)
-  const desde = `${hoy.slice(0, 4)}-01-01`
+  const hoy = finDeAnio(anio)
+  const desde = `${anio}-01-01`
 
   const [kpisRes, checklistsRes, vehiculosRes, clientesRes, planesRes] = await Promise.all([
-    getTiempoRutaKpis(),
-    getChecklists({ tipo: "retorno", limit: 50 }),
+    // Con los tres meses previos: el detalle por camión mira 91 días hacia atrás.
+    getTiempoRutaKpis({ fechaDesde: `${anio - 1}-10-01`, fechaHasta: hoy }),
+    getChecklists({ tipo: "retorno", fechaDesde: desde, fechaHasta: hoy, limit: 50 }),
     getVehiculos(),
     getTiempoRutaClientes(desde, hoy),
     getPlanesTiempoRuta(),
@@ -41,6 +48,9 @@ export default async function TiempoRutaPage() {
         <ArrowLeft className="h-4 w-4" /> Volver a Indicadores
       </Link>
       <TiempoRutaClient
+        key={anio}
+        anio={anio}
+        hasta={hoy}
         kpis={kpisRes.data}
         checklists={checklists}
         vehiculos={vehiculos}

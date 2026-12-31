@@ -1,5 +1,6 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
 import { TML_META_MINUTOS } from "@/lib/tml/calculo"
 import { useState, useTransition } from "react"
 import Link from "next/link"
@@ -93,6 +94,7 @@ interface KpiData {
 }
 
 interface Props {
+  anio: number
   kpis: KpiData
   registros: RegistroVehiculo[]
   choferes: CatalogoChofer[]
@@ -136,7 +138,7 @@ function Tendencia({ mensual }: { mensual: TmlMensual[] }) {
   )
 }
 
-export function TmlClient({ kpis, registros, choferes, vehiculos, planesResumen, tmlMatinalPorRegistro, excluidos }: Props) {
+export function TmlClient({ anio, kpis, registros, choferes, vehiculos, planesResumen, tmlMatinalPorRegistro, excluidos }: Props) {
   const [tab, setTab] = useState("semanal")
 
   const semanalData = kpis.semanal.map((s) => ({
@@ -169,11 +171,14 @@ export function TmlClient({ kpis, registros, choferes, vehiculos, planesResumen,
             KPIs de Tiempo Medio de Liberación (TML) — Pilar Entrega 1.1
           </p>
         </div>
-        <Link href="/indicadores/tml/registro">
-          <Button>
-            <Plus className="mr-2 h-4 w-4" /> Nuevo Registro
-          </Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <SelectorAnio anio={anio} />
+          <Link href="/indicadores/tml/registro">
+            <Button>
+              <Plus className="mr-2 h-4 w-4" /> Nuevo Registro
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -517,7 +522,7 @@ export function TmlClient({ kpis, registros, choferes, vehiculos, planesResumen,
       {/* Comparativo YoY */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">TML vs año anterior — últimos 12 meses</CardTitle>
+          <CardTitle className="text-base">TML {anio} vs {anio - 1}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="h-72">
@@ -528,7 +533,7 @@ export function TmlClient({ kpis, registros, choferes, vehiculos, planesResumen,
                 <YAxis fontSize={11} unit=" min" />
                 <Tooltip
                   formatter={(value, name) => {
-                    const label = name === "promedio_tml_actual" ? "Año actual" : "Año anterior"
+                    const label = name === "promedio_tml_actual" ? String(anio) : String(anio - 1)
                     if (value == null) return ["—", label]
                     return [`${value} min`, label]
                   }}

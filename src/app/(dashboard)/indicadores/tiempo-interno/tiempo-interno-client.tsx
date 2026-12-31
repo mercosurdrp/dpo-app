@@ -1,7 +1,8 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
 import { useMemo, useState, useTransition } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { claveSemana, rangoDeSemana, semanaDelAnio } from "@/lib/tiempo-interno"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -90,14 +91,18 @@ function Tendencia({ mensual }: { mensual: TiMensual[] }) {
 }
 
 interface Props {
+  anio: number
   kpis: TiKpis
+  /** Retornos del cierre del año anterior: sólo para desvíos y efecto de planes. */
+  previos: TiKpis["registros"]
   planesResumen: import("@/types/database").TiPlanResumen[]
   planesDesvio: TiPlanDesvio[]
 }
 
-export function TiempoInternoClient({ kpis, planesResumen, planesDesvio }: Props) {
+export function TiempoInternoClient({ anio, kpis, previos, planesResumen, planesDesvio }: Props) {
   const [tab, setTab] = useState("semanal")
   const rol: RolTi = kpis.rol ?? "chofer"
+  const conPrevios = useMemo(() => [...kpis.registros, ...previos], [kpis.registros, previos])
   const esAyudante = rol === "ayudante"
   const persona = PERSONA[rol]
 
@@ -123,12 +128,15 @@ export function TiempoInternoClient({ kpis, planesResumen, planesDesvio }: Props
             {esAyudante && " (descarga, control de envases, estacionamiento, limpieza y checklist de retorno)"}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-3">
+        <SelectorAnio anio={anio} />
         <Link
           href={esAyudante ? "/indicadores/tiempo-interno" : "/indicadores/verificacion-fisica"}
           className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
         >
           {esAyudante ? "Ver cierre financiero (choferes) →" : "Ver verificación física (ayudantes) →"}
         </Link>
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -311,7 +319,7 @@ export function TiempoInternoClient({ kpis, planesResumen, planesDesvio }: Props
       <TiAnalisisHoraLlegada registros={kpis.registros} rol={rol} />
 
       {/* Desvíos semanales por chofer → planes del sistema general (1.3) */}
-      <TiDesviosSection registros={kpis.registros} planes={planesDesvio} rol={rol} />
+      <TiDesviosSection registros={conPrevios} planes={planesDesvio} rol={rol} />
 
       {/* Plan de Acción R1.3.4 (mensual, sólo del TI del chofer) */}
       {!esAyudante && <TiPlanAccionSection resumen={planesResumen} />}
@@ -373,13 +381,14 @@ const FILAS_POR_PAGINA = 100
 function UmbralToggle({ activo, excluidos }: { activo: boolean; excluidos: number }) {
   const router = useRouter()
   const params = useSearchParams()
+  const pathname = usePathname()
   const [pending, startTransition] = useTransition()
 
   function toggle() {
     const q = new URLSearchParams(params.toString())
     if (activo) q.delete("min")
     else q.set("min", "10")
-    startTransition(() => router.push(`/indicadores/tiempo-interno?${q.toString()}`))
+    startTransition(() => router.push(`${pathname}?${q.toString()}`))
   }
 
   return (

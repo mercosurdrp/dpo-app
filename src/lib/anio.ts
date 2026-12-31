@@ -42,6 +42,21 @@ export function anioDeParam(
   return Number.isInteger(n) && n >= desde && n <= hasta ? n : actual
 }
 
+/**
+ * Planes por mes que se ven en un año: los suyos y, en el año en curso, los de
+ * años anteriores que siguen abiertos (no se pierden el 1° de enero).
+ */
+export function delAnioOAbiertos<T extends { year: number | null }>(
+  filas: T[],
+  anio: number,
+  abierto: (fila: T) => boolean,
+): T[] {
+  const enCurso = anio === anioEnCurso()
+  return filas.filter(
+    (f) => f.year === anio || (enCurso && (f.year == null || f.year < anio) && abierto(f)),
+  )
+}
+
 /** Último día a mirar de un año: hoy si es el que corre, 31/12 si ya cerró. */
 export function finDeAnio(anio: number): string {
   const hoy = hoyArgentina()

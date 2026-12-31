@@ -1,3 +1,4 @@
+import { PRIMER_ANIO, anioDeParam } from "@/lib/anio"
 import { getTiKpis, getTiPlanesDesvio } from "@/actions/tiempo-interno"
 import { TiempoInternoClient } from "../tiempo-interno/tiempo-interno-client"
 import Link from "next/link"
@@ -13,14 +14,27 @@ const MIN_TI_OPERATIVO = 10
 export default async function VerificacionFisicaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ min?: string }>
+  searchParams: Promise<{ min?: string; anio?: string }>
 }) {
   const sp = await searchParams
   const minTiMinutos = sp.min === String(MIN_TI_OPERATIVO) ? MIN_TI_OPERATIVO : 0
 
-  const [kpisRes, planesDesvioRes] = await Promise.all([
-    getTiKpis({ minTiMinutos, rol: "ayudante" }),
+  const anio = anioDeParam(sp.anio)
+  const rango = { fechaDesde: `${anio}-01-01`, fechaHasta: `${anio}-12-31` }
+
+  const [kpisRes, planesDesvioRes, previosRes] = await Promise.all([
+    getTiKpis({ minTiMinutos, rol: "ayudante", ...rango }),
     getTiPlanesDesvio("vf_desvio"),
+    // Fin del año anterior: las reglas de desvío y el antes/después de un plan
+    // miran 28 días hacia atrás, y en enero caen en diciembre.
+    anio > PRIMER_ANIO
+      ? getTiKpis({
+          minTiMinutos,
+          rol: "ayudante",
+          fechaDesde: `${anio - 1}-11-23`,
+          fechaHasta: `${anio - 1}-12-31`,
+        })
+      : null,
   ])
 
   if ("error" in kpisRes) {
@@ -42,7 +56,13 @@ export default async function VerificacionFisicaPage({
       >
         <ArrowLeft className="h-4 w-4" /> Volver a Indicadores
       </Link>
-      <TiempoInternoClient kpis={kpisRes.data} planesResumen={[]} planesDesvio={planesDesvio} />
+      <TiempoInternoClient
+        anio={anio}
+        kpis={kpisRes.data}
+        previos={previosRes && "data" in previosRes ? previosRes.data.registros : []}
+        planesResumen={[]}
+        planesDesvio={planesDesvio}
+      />
     </div>
   )
 }
