@@ -543,7 +543,7 @@ export async function guardarSupuestosAcarreo(
 
 /**
  * Pasa el cálculo guardado a las líneas del paquete: reemplaza TODAS las líneas
- * de flete y de RDF por una de cada una por planta.
+ * de flete y de RDF por un renglón de cada uno, con el total de todas las plantas.
  */
 export async function pasarAcarreoAlPresupuesto(paqueteId: string): Promise<Result<true>> {
   try {
