@@ -11,6 +11,7 @@
  * sigue mostrando el objetivo con el que se diseñó.
  */
 
+import { anioEnCurso } from "@/lib/anio"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
 import { revalidatePath } from "next/cache"
@@ -38,14 +39,17 @@ export async function getArbolKpiConfig(
   try {
     await requireAuth()
     const sb = await createClient()
-    const year = anio ?? new Date().getFullYear()
+    const year = anio ?? anioEnCurso()
     const { data, error } = await sb
       .from("arbol_kpi_config")
       .select(
         "nodo_key, meta, gatillo, responsable_id, nota, updated_at, responsable:profiles!arbol_kpi_config_responsable_id_fkey(nombre)",
       )
       .eq("arbol", ARBOL)
-      .eq("anio", year)
+      // Un nodo sin objetivo propio en el año hereda el del último año cargado:
+      // si no, el 1° de enero el árbol entero se quedaba sin metas.
+      .lte("anio", year)
+      .order("anio", { ascending: true })
     if (error) return {}
 
     const out: Record<string, NodoConfig> = {}
@@ -83,7 +87,7 @@ export async function guardarNodoConfig(
       return { error: "No tenés permiso para cambiar los objetivos del árbol." }
     }
     const sb = await createClient()
-    const anio = Number(formData.get("anio")) || new Date().getFullYear()
+    const anio = Number(formData.get("anio")) || anioEnCurso()
 
     const numeroOpcional = (campo: string): number | null | undefined => {
       if (!formData.has(campo)) return undefined
@@ -113,6 +117,24 @@ export async function guardarNodoConfig(
     if (responsable !== undefined) fila.responsable_id = responsable
     const nota = textoOpcional("nota")
     if (nota !== undefined) fila.nota = nota
+
+    // Primer guardado del año: lo que no se tocó se copia del último año cargado,
+    // así editar un nodo en 2027 no borra lo heredado ni cambia 2026.
+    const { data: previa } = await sb
+      .from("arbol_kpi_config")
+      .select("anio, meta, gatillo, responsable_id, nota")
+      .eq("arbol", ARBOL)
+      .eq("nodo_key", nodoKey)
+      .lte("anio", anio)
+      .order("anio", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (previa && previa.anio < anio) {
+      const { anio: _anio, ...heredado } = previa
+      for (const [campo, valor] of Object.entries(heredado)) {
+        if (!(campo in fila)) fila[campo] = valor
+      }
+    }
 
     const { error } = await sb
       .from("arbol_kpi_config")

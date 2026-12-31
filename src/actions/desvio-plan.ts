@@ -14,6 +14,7 @@
  *
  * Solo Pampeana (los objetivos de Misiones viven en tiempo_ruta_objetivos_zona).
  */
+import { anioEnCurso, finDeAnio } from "@/lib/anio"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
 import { foxtrotDcIds } from "@/lib/foxtrot"
@@ -33,7 +34,6 @@ import type {
 
 type Result<T> = { data: T } | { error: string }
 
-const RANGO_DIAS = 90
 const PEORES_RUTAS_DIAS = 30
 const PEORES_RUTAS_MAX = 15
 // Defaults si todavía no se configuraron umbrales en el diálogo de la matinal
@@ -43,12 +43,6 @@ const GATILLO_DEFAULT = 30
 
 const PAGE = 1000
 const round1 = (n: number) => Math.round(n * 10) / 10
-
-function hoyAR(): string {
-  return new Date().toLocaleDateString("en-CA", {
-    timeZone: "America/Argentina/Buenos_Aires",
-  })
-}
 
 function restarDias(iso: string, dias: number): string {
   const d = new Date(`${iso}T12:00:00.000Z`)
@@ -79,15 +73,20 @@ type Row = {
   nombre: string | null
 }
 
-export async function getDesvioPlanKpis(): Promise<Result<DesvioPlanKpis>> {
+export async function getDesvioPlanKpis(
+  anio: number = anioEnCurso(),
+): Promise<Result<DesvioPlanKpis>> {
   try {
     await requireAuth()
     if (IS_MISIONES) {
       return { error: "Solo disponible en Pampeana" }
     }
     const supabase = await createClient()
-    const hoy = hoyAR()
-    const desde = restarDias(hoy, RANGO_DIAS)
+    // Corte: hoy en el año que corre, 31/12 en uno cerrado. Se trae también el
+    // diciembre anterior: sin él, enero no tendría contra qué compararse.
+    const hoy = finDeAnio(anio)
+    const inicioAnio = `${anio}-01-01`
+    const desde = `${anio - 1}-12-01`
 
     const rows: Row[] = []
     for (let from = 0; ; from += PAGE) {
@@ -103,6 +102,7 @@ export async function getDesvioPlanKpis(): Promise<Result<DesvioPlanKpis>> {
         .gte("fecha", desde)
         .lte("fecha", hoy)
         .order("fecha")
+        .order("route_id")
         .range(from, from + PAGE - 1)
       if (error) return { error: error.message }
       rows.push(...((data ?? []) as unknown as Row[]))
@@ -136,24 +136,25 @@ export async function getDesvioPlanKpis(): Promise<Result<DesvioPlanKpis>> {
       real_min: number
       desvio_pct: number
     }
-    const medidas: Medida[] = []
+    const todas: Medida[] = []
     let limpiasSinPlan = 0
     let excluidas = 0
     for (const r of rows) {
       const chofer = (r.driver_name ?? "").trim()
       if (!chofer) continue
       const real = r.tiempo_ruta_minutos
+      const delAnio = r.fecha >= inicioAnio
       if (r.is_finalized !== true || !real || real <= 0 || !esRutaLimpia(r.ini, r.fin)) {
-        excluidas++
+        if (delAnio) excluidas++
         continue
       }
       const planSec = Number(r.plan)
       if (!Number.isFinite(planSec) || planSec <= 0) {
-        limpiasSinPlan++
+        if (delAnio) limpiasSinPlan++
         continue
       }
       const planMin = planSec / 60
-      medidas.push({
+      todas.push({
         fecha: r.fecha,
         chofer,
         patente: patenteMap.get(`${r.fecha}|${normChofer(chofer)}`) ?? null,
@@ -163,6 +164,8 @@ export async function getDesvioPlanKpis(): Promise<Result<DesvioPlanKpis>> {
         desvio_pct: round1((100 * (real - planMin)) / planMin),
       })
     }
+
+    const medidas = todas.filter((m) => m.fecha >= inicioAnio)
 
     // Serie diaria (ponderada por ruta, igual al tablero).
     const porDia = new Map<string, { plan: number; real: number; n: number }>()
@@ -186,6 +189,7 @@ export async function getDesvioPlanKpis(): Promise<Result<DesvioPlanKpis>> {
     // Serie semanal.
     const porSemana = new Map<string, { plan: number; real: number; n: number }>()
     for (const m of medidas) {
+      // Del 1 al 3/1 puede ser la S53 del año anterior: queda aparte de la S1.
       const k = semanaIso(m.fecha)
       const a = porSemana.get(k) ?? { plan: 0, real: 0, n: 0 }
       a.plan += m.plan_min
@@ -209,7 +213,7 @@ export async function getDesvioPlanKpis(): Promise<Result<DesvioPlanKpis>> {
       let plan = 0
       let real = 0
       let n = 0
-      for (const m of medidas) {
+      for (const m of todas) {
         if (!m.fecha.startsWith(mes)) continue
         plan += m.plan_min
         real += m.real_min

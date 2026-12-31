@@ -12,7 +12,7 @@ export default async function NpsPage({
 }: {
   searchParams: Promise<{ anio?: string }>
 }) {
-  const anio = anioDeParam((await searchParams).anio)
+  const anio = anioDeParam((await searchParams).anio, 2025)
   const enCurso = anio === anioEnCurso()
   const [datos, planes, cobertura, ytd] = await Promise.all([
     getNpsDashboard(anio),

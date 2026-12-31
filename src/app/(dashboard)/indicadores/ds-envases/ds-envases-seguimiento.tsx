@@ -1,5 +1,7 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
+import { PRIMER_ANIO, anioEnCurso, aniosHasta } from "@/lib/anio"
 import { useCallback, useEffect, useState, useTransition } from "react"
 import { ClipboardList, Loader2, MessageSquareText, Pencil, Plus, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
@@ -73,6 +75,7 @@ const periodoHoy = () => {
 const ACCION_VACIA: Accion = { accion: "", responsable: "", fecha: "", estado: "pendiente" }
 
 export function DsEnvasesSeguimiento() {
+  const [anio, setAnio] = useState(anioEnCurso)
   const [obs, setObs] = useState<ObservacionMes[]>([])
   const [plan, setPlan] = useState<ObservacionMes[]>([])
   const [cargando, setCargando] = useState(true)
@@ -82,15 +85,26 @@ export function DsEnvasesSeguimiento() {
   const [accEdit, setAccEdit] = useState<{ id: string | null; a: Accion } | null>(null)
 
   const cargar = useCallback(async () => {
-    const year = new Date().getFullYear()
-    const [o, p] = await Promise.all([
-      getSeguimientoMensual({ indicador: IND_OBS, year }),
-      getSeguimientoMensual({ indicador: IND_PLAN, year }),
+    const actual = anioEnCurso()
+    const [o, p, previos] = await Promise.all([
+      getSeguimientoMensual({ indicador: IND_OBS, year: anio }),
+      getSeguimientoMensual({ indicador: IND_PLAN, year: anio }),
+      // Las acciones que quedaron abiertas de años anteriores siguen a la vista.
+      Promise.all(
+        (anio === actual ? aniosHasta(PRIMER_ANIO, actual - 1) : [])
+          .filter((a) => a < actual)
+          .map((a) => getSeguimientoMensual({ indicador: IND_PLAN, year: a })),
+      ),
     ])
     if ("data" in o) setObs(o.data.observaciones)
-    if ("data" in p) setPlan([...p.data.observaciones].reverse())
+    if ("data" in p) {
+      const arrastradas = previos
+        .flatMap((r) => ("data" in r ? r.data.observaciones : []))
+        .filter((x) => parseAccion(x.texto).estado !== "cerrada")
+      setPlan([...[...p.data.observaciones].reverse(), ...arrastradas])
+    }
     setCargando(false)
-  }, [])
+  }, [anio])
 
   useEffect(() => {
     cargar()
@@ -133,6 +147,10 @@ export function DsEnvasesSeguimiento() {
   }
 
   return (
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <SelectorAnio anio={anio} onChange={setAnio} />
+      </div>
     <div className="grid gap-6 lg:grid-cols-2">
       {/* Observación */}
       <Card>
@@ -297,6 +315,7 @@ export function DsEnvasesSeguimiento() {
           )}
         </CardContent>
       </Card>
+    </div>
     </div>
   )
 }

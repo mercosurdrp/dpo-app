@@ -1,5 +1,7 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
+import { anioEnCurso } from "@/lib/anio"
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Maximize2, Minus, Plus } from "lucide-react"
 import {
@@ -191,10 +193,13 @@ export function ArbolKpiClient({ data, config, puedeEditar }: Props) {
           </h1>
           <p className="mt-1 max-w-2xl text-[13px] text-blue-200/80">
             El KPI abierto en los drivers que la operación puede mover. Cada tarjeta
-            muestra el mes en curso y, en chico, el acumulado del año.
+            muestra {data.anio === anioEnCurso() ? "el mes en curso" : `diciembre ${data.anio}`} y, en chico, el acumulado del año.
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <div className="[&_label]:text-blue-100">
+            <SelectorAnio anio={data.anio} />
+          </div>
           <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-right">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-200/60">
               Período

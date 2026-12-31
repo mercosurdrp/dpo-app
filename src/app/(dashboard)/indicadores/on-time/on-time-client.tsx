@@ -152,7 +152,7 @@ export function OnTimeClient({ anio, onTime, vh, vhError }: Props) {
         <TabsContent value="serie">
           <Card>
             <CardContent className="pt-6">
-              <p className="mb-4 text-xs text-muted-foreground">
+              <p className={anio === 2026 ? "mb-4 text-xs text-muted-foreground" : "hidden"}>
                 La serie arranca en <strong>julio 2026</strong>: el VRL empieza
                 el 18/07 y el VRC en julio. Los meses anteriores no se muestran
                 porque darían 100% por falta de dato y no por buena performance.

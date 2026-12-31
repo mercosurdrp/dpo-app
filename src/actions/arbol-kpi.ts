@@ -45,6 +45,9 @@ export interface ArbolKpiData {
   valores: Record<string, NodoValor>
 }
 
+/** Meses de historia que se piden donde la fuente devuelve "los N más nuevos". */
+const MESES_HISTORIA = 120
+
 const MESES = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
@@ -94,8 +97,13 @@ async function traerTodo<T>(
  * y después sólo se cambia qué fechas entran. Sin esto, el histórico costaría
  * doce veces lo mismo.
  */
-async function cargarCalculadora() {
-  const { anio, mes, iso: hoy } = hoyAR()
+async function cargarCalculadora(anioPedido?: number) {
+  const real = hoyAR()
+  const anio = anioPedido ?? real.anio
+  const cerrado = anio < real.anio
+  // Año cerrado: el "mes" es diciembre y el corte, el 31/12.
+  const mes = cerrado ? 12 : real.mes
+  const hoy = cerrado ? `${anio}-12-31` : real.iso
   const desdeAnio = `${anio}-01-01`
   const desdeMes = `${anio}-${String(mes).padStart(2, "0")}-01`
   const sb = await createClient()
@@ -142,7 +150,8 @@ async function cargarCalculadora() {
       .from("foxtrot_alertas_rechazo")
       .select("id, fecha, outcome, seguimiento_resultado")
       .gte("fecha", desdeAnio)
-      .lt("fecha", hoy)
+      .lte("fecha", hoy)
+      .lt("fecha", real.iso)
       .order("fecha", { ascending: true })
       .order("id", { ascending: true })
       .range(from, to),
@@ -360,7 +369,9 @@ async function cargarCalculadora() {
   return { anio, mes, hoy, enMes, calcular }
 }
 
-export async function getArbolKpiRechazo(): Promise<
+export async function getArbolKpiRechazo(
+  anioPedido?: number,
+): Promise<
   { data: ArbolKpiData } | { error: string }
 > {
   try {
@@ -369,13 +380,13 @@ export async function getArbolKpiRechazo(): Promise<
       return { error: "El árbol de KPI por ahora sólo está armado para Pampeana." }
     }
 
-    const { anio, mes, enMes, calcular } = await cargarCalculadora()
+    const { anio, mes, enMes, calcular } = await cargarCalculadora(anioPedido)
     const mth = calcular(enMes)
     const ytd = calcular(() => true)
 
     // ── Fuera de ruta: ya tiene su propia action mensual ─────────────────
     try {
-      const fr = await getFueraRutaMensual(13)
+      const fr = await getFueraRutaMensual(MESES_HISTORIA)
       if ("data" in fr) {
         const claveMes = `${anio}-${String(mes).padStart(2, "0")}`
         const delAnio = fr.data.filter((m) => m.anio_mes.startsWith(String(anio)))
@@ -448,7 +459,9 @@ export async function getArbolKpiRechazo(): Promise<
  * mismo cálculo que la tarjeta: el último punto de cada serie tiene que dar
  * igual que el valor del mes, o el histórico contradice a lo que se ve.
  */
-export async function getArbolKpiRechazoSeries(): Promise<
+export async function getArbolKpiRechazoSeries(
+  anioPedido?: number,
+): Promise<
   { data: ArbolKpiSeries } | { error: string }
 > {
   try {
@@ -457,7 +470,7 @@ export async function getArbolKpiRechazoSeries(): Promise<
       return { error: "El árbol de KPI por ahora sólo está armado para Pampeana." }
     }
 
-    const { anio, mes, calcular } = await cargarCalculadora()
+    const { anio, mes, calcular } = await cargarCalculadora(anioPedido)
 
     const meses: string[] = []
     for (let m = 1; m <= mes; m++) meses.push(`${anio}-${String(m).padStart(2, "0")}`)
@@ -474,7 +487,7 @@ export async function getArbolKpiRechazoSeries(): Promise<
 
     // ── Fuera de ruta: como % del volumen distribuido de cada mes ────────
     try {
-      const fr = await getFueraRutaMensual(24)
+      const fr = await getFueraRutaMensual(MESES_HISTORIA)
       if ("data" in fr) {
         const hlPorMes = series.vol_entregado_pdv ?? []
         series.fuera_ruta = meses.map((clave, i) => {

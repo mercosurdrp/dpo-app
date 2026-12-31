@@ -1,5 +1,6 @@
 "use server"
 
+import { traerTodas } from "@/lib/supabase/paginar"
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -127,6 +128,9 @@ export async function getReportes(
     await requireAuth()
     const supabase = await createClient()
 
+    // Paginado: vienen todos los años (la pirámide elige cuál contar) y sin
+    // esto, al pasar los 1000, se perderían justo los más viejos.
+    const consulta = (r0: number, r1: number) => {
     let query = supabase
       .from("reportes_seguridad")
       .select(
@@ -140,9 +144,10 @@ export async function getReportes(
     if (filters?.localidad) query = query.eq("localidad", filters.localidad)
     if (filters?.fecha_desde) query = query.gte("fecha", filters.fecha_desde)
     if (filters?.fecha_hasta) query = query.lte("fecha", filters.fecha_hasta)
-
-    const { data, error } = await query
-    if (error) return { error: error.message }
+      return query.order("id").range(r0, r1)
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const data = await traerTodas<any>(consulta)
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const enriched: ReporteSeguridadConAutor[] = ((data ?? []) as any[]).map((row) => ({

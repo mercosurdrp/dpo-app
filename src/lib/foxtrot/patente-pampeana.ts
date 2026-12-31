@@ -7,6 +7,7 @@
  * tipo='egreso') por fecha — mismo criterio fecha-aware del RMD→chofer. Los
  * nombres de chofer de Foxtrot coinciden con los de TML (ej "SANDOVAL ANTONIO").
  */
+import { traerTodas } from "@/lib/supabase/paginar"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 // Marcas diacríticas combinantes (para sacar acentos tras normalize NFD).
@@ -32,17 +33,22 @@ export async function patentesPorChoferFecha(
   fechaHasta: string,
 ): Promise<Map<string, string>> {
   const m = new Map<string, string>()
-  const { data } = await supabase
-    .from("registros_vehiculos")
-    .select("fecha, dominio, chofer")
-    .eq("tipo", "egreso")
-    .gte("fecha", fechaDesde)
-    .lte("fecha", fechaHasta)
-  for (const r of (data ?? []) as {
+  const filas = await traerTodas<{
     fecha: string
     dominio: string | null
     chofer: string | null
-  }[]) {
+  }>((desde, hasta) =>
+    supabase
+      .from("registros_vehiculos")
+      .select("fecha, dominio, chofer")
+      .eq("tipo", "egreso")
+      .gte("fecha", fechaDesde)
+      .lte("fecha", fechaHasta)
+      .order("fecha")
+      .order("id")
+      .range(desde, hasta),
+  )
+  for (const r of filas) {
     if (!r.dominio || !r.chofer) continue
     const k = `${r.fecha}|${normChofer(r.chofer)}`
     if (!m.has(k)) m.set(k, r.dominio)

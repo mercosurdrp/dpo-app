@@ -4,6 +4,8 @@
  * El cálculo está pre-agregado en `ocupacion_bodega_diaria` (lo carga el
  * cron de rechazos). Esta capa sólo lee y agrega para el dashboard.
  */
+import { anioEnCurso, hoyArgentina } from "@/lib/anio"
+import { traerTodas } from "@/lib/supabase/paginar"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
 import {
@@ -73,12 +75,30 @@ export interface MesSummary {
 }
 
 function defaultRange(): { desde: string; hasta: string } {
-  const hoy = new Date()
-  const m0 = new Date(hoy.getFullYear(), hoy.getMonth(), 1)
-  return {
-    desde: m0.toISOString().slice(0, 10),
-    hasta: hoy.toISOString().slice(0, 10),
-  }
+  const hoy = hoyArgentina()
+  return { desde: `${hoy.slice(0, 7)}-01`, hasta: hoy }
+}
+
+type FilaOB = {
+  fecha: string
+  patente: string
+  ceq_total: number
+  bultos_total: number
+  hl_total: number
+}
+
+/** Viajes con carga del rango, completos (un año son ~2.500 filas: hay que paginar). */
+async function filasOB(f: { desde: string; hasta: string; patente?: string }): Promise<FilaOB[]> {
+  const sb = await createClient()
+  return traerTodas<FilaOB>((r0, r1) => {
+    let q = sb.from("ocupacion_bodega_diaria")
+      .select("fecha, patente, ceq_total, bultos_total, hl_total")
+      .gte("fecha", f.desde)
+      .lte("fecha", f.hasta)
+      .gt("ceq_total", 0)
+    if (f.patente) q = q.eq("patente", f.patente)
+    return q.order("fecha").order("patente").range(r0, r1)
+  })
 }
 
 export async function getOBKpis(filters?: { desde?: string; hasta?: string; patente?: string }): Promise<
@@ -86,19 +106,8 @@ export async function getOBKpis(filters?: { desde?: string; hasta?: string; pate
 > {
   try {
     await requireAuth()
-    const sb = await createClient()
     const { desde, hasta } = { ...defaultRange(), ...(filters ?? {}) }
-
-    let q = sb.from("ocupacion_bodega_diaria")
-      .select("ceq_total, bultos_total, hl_total, patente")
-      .gte("fecha", desde)
-      .lte("fecha", hasta)
-      .gt("ceq_total", 0)
-    if (filters?.patente) q = q.eq("patente", filters.patente)
-
-    const { data, error } = await q
-    if (error) return { error: error.message }
-    const rows = data ?? []
+    const rows = await filasOB({ desde, hasta, patente: filters?.patente })
     if (rows.length === 0) {
       return { data: { desde, hasta, capacidad: CAPACIDAD_CEQ, minimo: OBJETIVO_CEQ, viajes: 0, ceq_promedio: 0, ceq_total: 0, pct_meta: 0, ceq_max: 0, ceq_min: 0, patente_top: null, hl_total: 0, bultos_total: 0 } }
     }
@@ -158,14 +167,7 @@ export async function getOBPorPatente(filters?: { desde?: string; hasta?: string
 > {
   try {
     await requireAuth()
-    const sb = await createClient()
-    const { desde, hasta } = { ...defaultRange(), ...(filters ?? {}) }
-    const { data, error } = await sb.from("ocupacion_bodega_diaria")
-      .select("patente, ceq_total")
-      .gte("fecha", desde).lte("fecha", hasta)
-      .gt("ceq_total", 0)
-    if (error) return { error: error.message }
-    const rows = data ?? []
+    const rows = await filasOB({ ...defaultRange(), ...(filters ?? {}) })
     const map = new Map<string, number[]>()
     for (const r of rows) {
       const arr = map.get(r.patente) ?? []
@@ -197,16 +199,7 @@ export async function getOBPorDia(filters?: { desde?: string; hasta?: string; pa
 > {
   try {
     await requireAuth()
-    const sb = await createClient()
-    const { desde, hasta } = { ...defaultRange(), ...(filters ?? {}) }
-    let q = sb.from("ocupacion_bodega_diaria")
-      .select("fecha, ceq_total")
-      .gte("fecha", desde).lte("fecha", hasta)
-      .gt("ceq_total", 0)
-    if (filters?.patente) q = q.eq("patente", filters.patente)
-    const { data, error } = await q
-    if (error) return { error: error.message }
-    const rows = data ?? []
+    const rows = await filasOB({ ...defaultRange(), ...(filters ?? {}) })
     const map = new Map<string, number[]>()
     for (const r of rows) {
       const arr = map.get(r.fecha) ?? []
@@ -225,21 +218,13 @@ export async function getOBPorDia(filters?: { desde?: string; hasta?: string; pa
   } catch (e) { return { error: e instanceof Error ? e.message : "Error" } }
 }
 
-export async function getOBPorMes(filters?: { meses?: number }): Promise<
+export async function getOBPorMes(filters?: { anio?: number }): Promise<
   { data: MesSummary[] } | { error: string }
 > {
   try {
     await requireAuth()
-    const sb = await createClient()
-    const meses = filters?.meses ?? 12
-    const hoy = new Date()
-    const desde = new Date(hoy.getFullYear(), hoy.getMonth() - meses + 1, 1).toISOString().slice(0, 10)
-    const { data, error } = await sb.from("ocupacion_bodega_diaria")
-      .select("fecha, patente, ceq_total")
-      .gte("fecha", desde)
-      .gt("ceq_total", 0)
-    if (error) return { error: error.message }
-    const rows = data ?? []
+    const anio = filters?.anio ?? anioEnCurso()
+    const rows = await filasOB({ desde: `${anio}-01-01`, hasta: `${anio}-12-31` })
     const map = new Map<string, { ceqs: number[]; patentes: Set<string> }>()
     for (const r of rows) {
       const mes = r.fecha.slice(0, 7)
@@ -268,9 +253,12 @@ export async function getPatentesDisponibles(): Promise<{ data: string[] } | { e
   try {
     await requireAuth()
     const sb = await createClient()
-    const { data, error } = await sb.from("ocupacion_bodega_diaria")
-      .select("patente").gt("ceq_total", 0).order("patente")
-    if (error) return { error: error.message }
-    return { data: [...new Set((data ?? []).map(r => r.patente))] }
+    const filas = await traerTodas<{ patente: string }>((r0, r1) =>
+      sb.from("ocupacion_bodega_diaria")
+        .select("patente").gt("ceq_total", 0)
+        .order("patente").order("fecha")
+        .range(r0, r1),
+    )
+    return { data: [...new Set(filas.map(r => r.patente))] }
   } catch (e) { return { error: e instanceof Error ? e.message : "Error" } }
 }

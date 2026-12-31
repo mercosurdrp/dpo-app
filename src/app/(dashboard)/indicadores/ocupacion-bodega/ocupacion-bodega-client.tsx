@@ -1,5 +1,7 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
+import { finDeAnio } from "@/lib/anio"
 import { useEffect, useMemo, useState, useTransition } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -39,9 +41,10 @@ interface Props {
   porDia: DiaSummary[]
   porMes: MesSummary[]
   patentes: string[]
+  anio: number
 }
 
-export function OcupacionBodegaClient({ kpis: kpisInit, viajes: viajesInit, porPatente: porPatenteInit, porDia: porDiaInit, porMes, patentes }: Props) {
+export function OcupacionBodegaClient({ kpis: kpisInit, viajes: viajesInit, porPatente: porPatenteInit, porDia: porDiaInit, porMes, patentes, anio }: Props) {
   const [kpis, setKpis] = useState(kpisInit)
   const [viajes, setViajes] = useState(viajesInit)
   const [porPatente, setPorPatente] = useState(porPatenteInit)
@@ -71,15 +74,16 @@ export function OcupacionBodegaClient({ kpis: kpisInit, viajes: viajesInit, porP
 
   // Atajos de fecha
   function setRangePreset(preset: "hoy" | "semana" | "mtd" | "ytd") {
-    const hoyD = new Date()
-    const fHasta = hoyD.toISOString().slice(0, 10)
+    // En un año cerrado los atajos cuentan desde el 31/12 de ese año.
+    const fHasta = finDeAnio(anio)
+    const hoyD = new Date(`${fHasta}T12:00:00`)
     let fDesde = fHasta
     if (preset === "semana") {
       const d = new Date(hoyD); d.setDate(hoyD.getDate() - 6); fDesde = d.toISOString().slice(0, 10)
     } else if (preset === "mtd") {
-      fDesde = new Date(hoyD.getFullYear(), hoyD.getMonth(), 1).toISOString().slice(0, 10)
+      fDesde = `${fHasta.slice(0, 7)}-01`
     } else if (preset === "ytd") {
-      fDesde = new Date(hoyD.getFullYear(), 0, 1).toISOString().slice(0, 10)
+      fDesde = `${anio}-01-01`
     }
     setDesde(fDesde); setHasta(fHasta)
     startTransition(async () => { await reload(fDesde, fHasta, patenteFilter) })
@@ -98,6 +102,7 @@ export function OcupacionBodegaClient({ kpis: kpisInit, viajes: viajesInit, porP
             Pilar Entrega 1.2 · Objetivo {fmtN(TARGET)} CEq por viaje · Bodega {fmtN(CAPACIDAD_CEQ)} CEq · Fórmula CEq = 120 / bultosPallet × cantidadesTotal
           </p>
         </div>
+        <SelectorAnio anio={anio} />
       </div>
 
       {/* Filtros */}

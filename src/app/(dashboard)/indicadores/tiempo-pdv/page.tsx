@@ -1,3 +1,5 @@
+import { SelectorAnio } from "@/components/selector-anio"
+import { anioDeParam, finDeAnio } from "@/lib/anio"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
@@ -21,17 +23,17 @@ export const dynamic = "force-dynamic"
 export default async function TiempoPdvPage({
   searchParams,
 }: {
-  searchParams: Promise<{ desde?: string; hasta?: string }>
+  searchParams: Promise<{ desde?: string; hasta?: string; anio?: string }>
 }) {
   if (IS_MISIONES) redirect("/indicadores")
   await requireAuth()
 
   const sp = await searchParams
-  const hoy = new Date().toISOString().slice(0, 10)
+  const anio = anioDeParam(sp.anio)
   // Por defecto el año corrido: con menos historia la mediana por cliente se arma
   // con 4-5 visitas y no aguanta una discusión con el supervisor.
-  const desde = sp.desde ?? `${hoy.slice(0, 4)}-01-01`
-  const hasta = sp.hasta ?? hoy
+  const desde = sp.desde ?? `${anio}-01-01`
+  const hasta = sp.hasta ?? finDeAnio(anio)
 
   const [res, planesRes] = await Promise.all([
     getTiempoRutaClientes(desde, hasta),
@@ -49,6 +51,9 @@ export default async function TiempoPdvPage({
       </Link>
 
       <div>
+        <div className="float-right ml-4">
+          <SelectorAnio anio={anio} quitar={["desde", "hasta"]} />
+        </div>
         <h1 className="text-2xl font-bold text-slate-900">Tiempo por Punto de Venta</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Cuánto tiempo consume cada cliente y dónde se puede recuperar. Pilar Entrega.
@@ -62,7 +67,7 @@ export default async function TiempoPdvPage({
           No hay paradas cargadas para el período {desde} a {hasta}.
         </p>
       ) : (
-        <TiempoPdvClient datos={res.data} planesIniciales={planes} />
+        <TiempoPdvClient key={`${desde}|${hasta}`} datos={res.data} planesIniciales={planes} />
       )}
     </div>
   )

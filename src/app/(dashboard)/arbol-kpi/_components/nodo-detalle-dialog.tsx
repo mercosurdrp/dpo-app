@@ -94,7 +94,7 @@ export function NodoDetalleDialog({
     let cancelado = false
     setCargando(true)
     setError(null)
-    void getArbolKpiRechazoSeries().then((res) => {
+    void getArbolKpiRechazoSeries(anio).then((res) => {
       if (cancelado) return
       if ("error" in res) {
         setError(res.error)
@@ -107,7 +107,7 @@ export function NodoDetalleDialog({
     return () => {
       cancelado = true
     }
-  }, [nodo])
+  }, [nodo, anio])
 
   const serie = nodo && series ? (series.series[nodo.key] ?? null) : null
   const sinSerie = nodo && series ? series.sinSerie[nodo.key] : undefined

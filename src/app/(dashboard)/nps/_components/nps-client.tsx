@@ -182,7 +182,7 @@ export function NpsClient({ data, planesIniciales, cobertura, ytd }: Props) {
     <div className="space-y-6 p-4 sm:p-6">
       <div>
         <div className="float-right ml-4">
-          <SelectorAnio anio={resumen.anio} />
+          <SelectorAnio anio={resumen.anio} desde={2025} />
         </div>
         <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-900">
           <HeartHandshake className="h-6 w-6 text-slate-500" />

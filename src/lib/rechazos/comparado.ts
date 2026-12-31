@@ -6,6 +6,7 @@
  * wrappea con un cliente con sesión. Los smoke scripts la consumen con un
  * cliente service_role.
  */
+import { traerTodas } from "@/lib/supabase/paginar"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type {
   Alert,
@@ -326,6 +327,7 @@ function labelRangoLibre(d: Date, h: Date): string {
 async function loadPeriodData(
   supa: SupaClient, desde: string, hasta: string, filters: RechazosFilters,
 ): Promise<PeriodData> {
+  const consultaRechazos = (r0: number, r1: number) => {
   let q = supa.from("rechazos").select(
     "fecha_venta,id_articulo,ds_articulo,id_fletero_carga,ds_fletero_carga,id_rechazo,ds_rechazo,hl_rechazados,bultos_rechazados,id_cliente,nombre_cliente,id_vendedor,ds_vendedor,monto_neto,monto_bruto,ds_canal_mkt,ds_supervisor,ds_localidad"
   ).gte("fecha_venta", desde).lte("fecha_venta", hasta)
@@ -338,9 +340,12 @@ async function loadPeriodData(
   if (filters.ds_supervisor?.length)     q = q.in("ds_supervisor", filters.ds_supervisor)
   if (filters.origen?.length)            q = q.in("origen", filters.origen)
 
-  const { data: rechazos, error: e1 } = await q
-  if (e1) throw new Error(`rechazos query: ${e1.message}`)
+    return q.order("fecha_venta").order("id").range(r0, r1)
+  }
+  // Paginado: un año son ~11.000 rechazos y ~4.000 ventas, y PostgREST corta en 1000.
+  const rechazos = await traerTodas<RechazoRow>(consultaRechazos)
 
+  const consultaVentas = (r0: number, r1: number) => {
   let ventaQuery = supa.from("ventas_diarias")
     .select("fecha,ds_fletero_carga,total_bultos,total_hl")
     .gte("fecha", desde).lte("fecha", hasta)
@@ -348,8 +353,9 @@ async function loadPeriodData(
     ventaQuery = ventaQuery.in("ds_fletero_carga", filters.ds_fletero_carga)
   }
   if (filters.origen?.length) ventaQuery = ventaQuery.in("origen", filters.origen)
-  const { data: ventas, error: e2 } = await ventaQuery
-  if (e2) throw new Error(`ventas_diarias query: ${e2.message}`)
+    return ventaQuery.order("fecha").order("id").range(r0, r1)
+  }
+  const ventas = await traerTodas<VentaDiariaRow>(consultaVentas)
 
   const ventasPorFecha = new Map<string, number>()
   const ventasHlPorFecha = new Map<string, number>()
@@ -357,7 +363,7 @@ async function loadPeriodData(
   const ventasHlPorPatente = new Map<string, number>()
   let ventasTotalBultos = 0
   let ventasTotalHl = 0
-  for (const v of (ventas ?? []) as VentaDiariaRow[]) {
+  for (const v of ventas) {
     const b = Number(v.total_bultos ?? 0)
     const h = Number(v.total_hl ?? 0)
     ventasTotalBultos += b
@@ -369,7 +375,7 @@ async function loadPeriodData(
   }
 
   return {
-    rechazos: (rechazos ?? []) as RechazoRow[],
+    rechazos,
     ventasTotalBultos,
     ventasTotalHl,
     ventasPorFecha,
@@ -402,13 +408,17 @@ async function loadMapeoChoferes(supa: SupaClient): Promise<MapeoChofer[]> {
 async function loadFilterDistincts(
   supa: SupaClient, desde: string, hasta: string,
 ): Promise<{ canales: string[]; supervisores: string[] }> {
-  const { data } = await supa
-    .from("rechazos")
-    .select("ds_canal_mkt, ds_supervisor")
-    .gte("fecha_venta", desde).lte("fecha_venta", hasta)
+  const data = await traerTodas<{ ds_canal_mkt: string | null; ds_supervisor: string | null }>((r0, r1) =>
+    supa
+      .from("rechazos")
+      .select("ds_canal_mkt, ds_supervisor")
+      .gte("fecha_venta", desde).lte("fecha_venta", hasta)
+      .order("fecha_venta").order("id")
+      .range(r0, r1),
+  )
   const cSet = new Set<string>()
   const sSet = new Set<string>()
-  for (const r of (data ?? []) as { ds_canal_mkt: string | null; ds_supervisor: string | null }[]) {
+  for (const r of data) {
     if (r.ds_canal_mkt) cSet.add(r.ds_canal_mkt)
     if (r.ds_supervisor) sSet.add(r.ds_supervisor)
   }

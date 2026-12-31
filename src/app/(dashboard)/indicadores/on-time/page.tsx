@@ -1,20 +1,16 @@
+import { SelectorAnio } from "@/components/selector-anio"
+import { anioDeParam } from "@/lib/anio"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { getOnTime } from "@/actions/on-time"
 import { OnTimeClient } from "./on-time-client"
 
-// "Hoy" en hora Argentina (el server corre en UTC).
-function anioAr(): number {
-  return Number(
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/Argentina/Buenos_Aires",
-      year: "numeric",
-    }).format(new Date()),
-  )
-}
-
-export default async function OnTimePage() {
-  const anio = anioAr()
+export default async function OnTimePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string }>
+}) {
+  const anio = anioDeParam((await searchParams).anio)
   const res = await getOnTime(anio)
 
   if ("error" in res) {
@@ -26,7 +22,8 @@ export default async function OnTimePage() {
         >
           <ArrowLeft className="mr-1 h-4 w-4" /> Indicadores
         </Link>
-        <p className="text-red-500">Error: {res.error}</p>
+        <SelectorAnio anio={anio} />
+        <p className="mt-3 text-red-500">Error: {res.error}</p>
       </div>
     )
   }
@@ -39,6 +36,9 @@ export default async function OnTimePage() {
       >
         <ArrowLeft className="mr-1 h-4 w-4" /> Indicadores
       </Link>
+      <div className="flex justify-end">
+        <SelectorAnio anio={anio} />
+      </div>
       <OnTimeClient
         anio={anio}
         onTime={res.data.onTime}

@@ -1,5 +1,6 @@
 "use client"
 
+import { aniosHasta } from "@/lib/anio"
 import { useState, useTransition } from "react"
 import {
   LineChart,
@@ -211,7 +212,7 @@ export function DqiClient({ initial, initialYear, initialMonth, puedeEditar }: P
             onChange={(e) => reload(+e.target.value, month)}
             className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
           >
-            {[2024, 2025, 2026].map((y) => (
+            {aniosHasta(2024).reverse().map((y) => (
               <option key={y} value={y}>{y}</option>
             ))}
           </select>
