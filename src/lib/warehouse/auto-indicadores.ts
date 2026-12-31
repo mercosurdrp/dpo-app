@@ -842,11 +842,20 @@ function computePrecisionDelSheet(
     bultosPorPickeo[pickeo] = (bultosPorPickeo[pickeo] ?? 0) + bultos
   }
 
+  // 🚨 Día con la planilla de bultos INCOMPLETA: el 22/12/26 tenía 11,5 bultos
+  // errados contra 5 pickeados (faltaba cargar la salida del 23/12; sólo
+  // estaban 3 retiros) ⇒ precisión −130 % y el promedio del mes por el piso.
+  // Con errores cargados y menos del 10 % de los bultos de una salida típica
+  // (mediana), el denominador no sirve: el día queda sin dato y no promedia.
+  const salidas = filas.map((f) => f.bultos).sort((a, b) => a - b)
+  const minimoCreible = (salidas[Math.floor(salidas.length / 2)] ?? 0) * 0.1
+
   const precision: Record<string, PrecisionPickingDetalleDia> = {}
   for (const [fecha, bultos] of Object.entries(bultosPorPickeo)) {
     if (fecha < erroresSheet.inicioMedicion) continue
     const errados = erroresSheet.bultosErradosPorDia[fecha] ?? 0
     const errores = erroresSheet.porDia[fecha] ?? 0
+    if (errados > 0 && (bultos < minimoCreible || errados >= bultos)) continue
     const cruda = ((bultos - errados) / bultos) * 100
     const redondeada = Math.round(cruda * 100) / 100
     // 🚨 Un día CON errores nunca puede quedar en 100,00: con errores chicos
@@ -1280,8 +1289,15 @@ async function fetchSerieExtra(
     // al valor de serie-diaria, que puede venir de un cache anterior a la carga
     // de los errores del día.
     precision[f] = cerrado
-      ? (precisionSheet?.[f]?.precision ?? res?.precision?.[f] ?? null)
+      ? (precisionSheet?.[f]?.precision ??
+        // Día con errores que la planilla fresca descartó por bultos
+        // incompletos: el respaldo tiene el mismo denominador malo, no se usa.
+        (precisionSheet && (erroresSheet?.porDia[f] ?? 0) > 0
+          ? null
+          : (res?.precision?.[f] ?? null)))
       : null
+    // Una precisión negativa es siempre un denominador sin cargar.
+    if ((precision[f] ?? 0) < 0) precision[f] = null
     // El detalle sólo existe cuando la precisión salió de las planillas; con
     // el respaldo de serie-diaria no hay bultos para mostrar.
     precision_detalle_dia[f] = cerrado ? (precisionSheet?.[f] ?? null) : null
