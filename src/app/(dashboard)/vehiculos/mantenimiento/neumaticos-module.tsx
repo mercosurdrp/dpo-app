@@ -1,5 +1,7 @@
 "use client"
 
+import { anioEnCurso, aniosDeFechas } from "@/lib/anio"
+import { SelectorAnio } from "@/components/selector-anio"
 import { Fragment, useMemo, useState, useTransition } from "react"
 import { createPortal } from "react-dom"
 import { useRouter } from "next/navigation"
@@ -1871,7 +1873,8 @@ function ComprasCubiertasPanel({ neumaticos }: { neumaticos: Neumatico[] }) {
   )
 
   const mesActual = hoyLocalISO().slice(0, 7)
-  const anioActual = hoyLocalISO().slice(0, 4)
+  const [anioSel, setAnioSel] = useState(anioEnCurso)
+  const anioActual = String(anioSel)
   const resumen = useMemo(() => {
     let mes = 0
     let anio = 0
@@ -1937,6 +1940,11 @@ function ComprasCubiertasPanel({ neumaticos }: { neumaticos: Neumatico[] }) {
         </p>
       ) : (
         <>
+          <SelectorAnio
+            anio={anioSel}
+            anios={aniosDeFechas(todas.map((c) => c.fecha))}
+            onChange={setAnioSel}
+          />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <ResumenCosto label="Gasto del mes" valor={fmtMoney(resumen.mes)} />
             <ResumenCosto label={`Gasto ${anioActual}`} valor={fmtMoney(resumen.anio)} />

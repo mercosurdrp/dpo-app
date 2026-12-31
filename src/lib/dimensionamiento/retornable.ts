@@ -12,6 +12,8 @@
  * actualizar acá y allá. Se replica en vez de exponer un endpoint porque el dato
  * está hardcodeado en acarreo-rdf (no vive en su base) y cambia una vez al año.
  */
+import { esFeriado } from "@/lib/feriados-ar"
+
 
 /** HL por paleta de cerveza retornable: 156 HL/camión ÷ 26 paletas/camión. */
 export const HL_POR_PALETA_RETORNABLE = 156 / 26 // = 6
@@ -48,6 +50,11 @@ const FERIADOS_2026 = new Set<string>([
   "2026-12-08", "2026-12-25",
 ])
 
+/** 2026 usa la lista del Excel de acarreo; los demás años, los feriados nacionales. */
+function esFeriadoLaboral(fecha: string): boolean {
+  return fecha.startsWith("2026-") ? FERIADOS_2026.has(fecha) : esFeriado(fecha)
+}
+
 function iso(anio: number, mes: number, dia: number): string {
   return `${anio}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`
 }
@@ -59,7 +66,7 @@ export function diasHabilesDelMes(anio: number, mes: number): number {
   for (let d = 1; d <= ultimoDia; d++) {
     const dow = new Date(Date.UTC(anio, mes - 1, d)).getUTCDay() // 0 = domingo
     if (dow === 0) continue
-    if (FERIADOS_2026.has(iso(anio, mes, d))) continue
+    if (esFeriadoLaboral(iso(anio, mes, d))) continue
     n++
   }
   return n
@@ -71,7 +78,7 @@ export function sabadosDelMes(anio: number, mes: number): number {
   let n = 0
   for (let d = 1; d <= ultimoDia; d++) {
     if (new Date(Date.UTC(anio, mes - 1, d)).getUTCDay() !== 6) continue
-    if (FERIADOS_2026.has(iso(anio, mes, d))) continue
+    if (esFeriadoLaboral(iso(anio, mes, d))) continue
     n++
   }
   return n

@@ -1,3 +1,4 @@
+import { mesesDesdeElInicio } from "@/lib/anio"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { redirect } from "next/navigation"
@@ -25,7 +26,7 @@ export default async function PriorizacionEntregaPage({
   // ./fuera-de-ruta; acá el fuera de ruta del día sólo marca filas y el botón.
   const [res, vrl, fueraRutaRes, alertas] = await Promise.all([
     getPriorizacionEntrega(fechaEntrega),
-    getVrlMensual(13),
+    getVrlMensual(mesesDesdeElInicio(13)),
     getFueraRuta(fechaEntrega),
     getMarcasAlertas(fechaEntrega),
   ])

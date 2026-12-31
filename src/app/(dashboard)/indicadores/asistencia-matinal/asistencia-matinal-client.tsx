@@ -1,5 +1,6 @@
 "use client"
 
+import { SelectorAnio } from "@/components/selector-anio"
 import { useState, useTransition } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -175,6 +176,17 @@ export function AsistenciaMatinalClient({ initial, hoy }: Props) {
     if (p !== "personalizado") recargar({ per: p })
   }
 
+  // Un año cerrado se ve entero; el año en curso, acumulado a hoy.
+  function elegirAnio(a: number) {
+    if (a === Number(hoy.slice(0, 4))) return elegirPeriodo("ytd")
+    const desde = `${a}-01-01`
+    const hasta = `${a}-12-31`
+    setPeriodo("personalizado")
+    setDesdeCustom(desde)
+    setHastaCustom(hasta)
+    recargar({ per: "personalizado", desde, hasta })
+  }
+
   const serie = data.serie_diaria
   const esDiaUnico = data.desde === data.hasta
   const promedioDiario =
@@ -209,6 +221,7 @@ export function AsistenciaMatinalClient({ initial, hoy }: Props) {
 
       {/* Selector de período */}
       <div className="flex flex-wrap items-center gap-3">
+        <SelectorAnio anio={Number(data.hasta.slice(0, 4))} onChange={elegirAnio} />
         <div className="flex items-center rounded-md border bg-white p-1 text-sm">
           {PERIODOS.map((p) => (
             <button

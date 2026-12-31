@@ -50,10 +50,9 @@ export async function getSustentabilidadFlota(
     const supabase = await createClient()
     const factor = await factorGasoil()
 
-    // 13 meses hacia atrás por defecto: alcanza para la tendencia de 3 meses que
-    // pide la guía y para comparar contra el mismo mes del año anterior.
+    // Desde enero del año anterior: el año que cerró se puede ver entero.
     const hoy = new Date().toISOString().slice(0, 10)
-    const inicio = desde ?? `${Number(hoy.slice(0, 4)) - 1}-${hoy.slice(5, 7)}-01`
+    const inicio = desde ?? `${Number(hoy.slice(0, 4)) - 1}-01-01`
 
     // PostgREST topea en 1000: se pagina. Son ~300 cargas por año, pero la
     // ventana crece y una página perdida bajaría el CO2 sin avisar.
@@ -70,6 +69,7 @@ export async function getSustentabilidadFlota(
         .select("dominio, fecha, litros, km_recorridos")
         .gte("fecha", inicio)
         .order("fecha", { ascending: true })
+        .order("id")
         .range(off, off + PAGE - 1)
       if (error) return { error: error.message }
       const page = (data || []) as typeof filas

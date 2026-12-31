@@ -1,3 +1,4 @@
+import { anioDeParam } from "@/lib/anio"
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { notFound } from "next/navigation"
@@ -20,16 +21,19 @@ const ROLES_GESTION = ["admin", "supervisor", "admin_rrhh"]
 
 export default async function OwdTemplatePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ templateId: string }>
+  searchParams: Promise<{ anio?: string }>
 }) {
+  const anio = anioDeParam((await searchParams).anio)
   const { templateId } = await params
   const profile = await requireAuth()
 
   const [tplRes, kpisRes, obsRes] = await Promise.all([
     getOwdTemplateById(templateId),
-    getOwdKpis(templateId),
-    getObservaciones(templateId, { limit: 50 }),
+    getOwdKpis(templateId, anio),
+    getObservaciones(templateId, { limit: 500, anio }),
   ])
 
   if ("error" in tplRes) {
@@ -56,7 +60,7 @@ export default async function OwdTemplatePage({
   let analisis: ReactNode = null
   if (!IS_MISIONES) {
     const [tendRes, planesRes, empRes, respRes] = await Promise.all([
-      getOwdTendenciaOperarios(templateId),
+      getOwdTendenciaOperarios(templateId, anio),
       getOwdPlanes(templateId),
       getEmpleadosActivos(),
       listResponsablesPosibles(),
@@ -91,6 +95,8 @@ export default async function OwdTemplatePage({
         <ArrowLeft className="h-4 w-4" /> Volver a OWD
       </Link>
       <OwdTemplateClient
+        key={anio}
+        anio={anio}
         templateId={templateId}
         contexto={tplRes.data}
         kpis={kpisRes.data}

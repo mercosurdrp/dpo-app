@@ -1,5 +1,7 @@
 "use client"
 
+import { anioEnCurso } from "@/lib/anio"
+import { SelectorAnio } from "@/components/selector-anio"
 import { textoPuntosExtra } from "@/lib/owd-puntos"
 import { useMemo, useState } from "react"
 import Link from "next/link"
@@ -64,6 +66,7 @@ interface Contexto {
 }
 
 interface Props {
+  anio: number
   templateId: string
   contexto: Contexto
   kpis: KpiData
@@ -80,7 +83,7 @@ function PctBadge({ pct }: { pct: number }) {
 const monthKey = (m: OwdMensual) => `${m.year}-${String(m.mes).padStart(2, "0")}`
 const monthLabel = (m: OwdMensual) => `${MESES[m.mes]} ${m.year}`
 
-export function OwdTemplateClient({ templateId, contexto, kpis, observaciones, isAdmin }: Props) {
+export function OwdTemplateClient({ anio, templateId, contexto, kpis, observaciones, isAdmin }: Props) {
   const meta = kpis.metaCumplimiento
 
   // Meses con datos, orden cronológico ascendente
@@ -115,7 +118,7 @@ export function OwdTemplateClient({ templateId, contexto, kpis, observaciones, i
   // KPIs que responden al selector de mes
   const pctShown = esTodos ? kpis.promedioCumplimiento : mesSel?.promedio_cumplimiento ?? 0
   const obsCount = esTodos ? kpis.obsMesActual : mesSel?.total_observaciones ?? 0
-  const obsCountLabel = esTodos ? "Mes actual" : monthLabel(mesSel!)
+  const obsCountLabel = esTodos ? (anio === anioEnCurso() ? "Mes actual" : `Diciembre ${anio}`) : monthLabel(mesSel!)
 
   // Serie de evolución (todos los meses); resalta el seleccionado
   // Cada barra mide la cantidad de OWD del mes y se parte en dos colores:
@@ -151,7 +154,8 @@ export function OwdTemplateClient({ templateId, contexto, kpis, observaciones, i
           <h1 className="text-2xl font-bold text-slate-900">{contexto.template.nombre}</h1>
           <p className="text-sm text-muted-foreground">{contexto.pregunta_texto}</p>
         </div>
-        <div className="flex flex-shrink-0 gap-2">
+        <div className="flex flex-shrink-0 items-center gap-2">
+          <SelectorAnio anio={anio} />
           {isAdmin && (
             <Link href={`/owd/admin/${templateId}`}>
               <Button variant="outline">

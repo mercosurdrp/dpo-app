@@ -1,5 +1,6 @@
 "use client"
 
+import { mesesDesdeElInicio } from "@/lib/anio"
 import { useCallback, useEffect, useState } from "react"
 import { Check, ChevronRight, Loader2, Truck, X } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -61,7 +62,7 @@ function labelCorto(id: string): string {
   return labelTareaCil(id).split(" (")[0]
 }
 
-/** Los últimos 6 meses hasta el actual, para mirar hacia atrás sin recargar. */
+/** Los últimos meses hasta el actual, para mirar hacia atrás sin recargar. */
 function ultimosMeses(desde: string, cantidad = 6): string[] {
   const [a0, m0] = desde.split("-").map(Number)
   const out: string[] = []
@@ -131,7 +132,7 @@ export function CoberturaCil({ mesActual }: { mesActual: string }) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {ultimosMeses(mesActual).map((m) => (
+            {ultimosMeses(mesActual, mesesDesdeElInicio(6)).map((m) => (
               <SelectItem key={m} value={m}>
                 {fmtMes(m)}
                 {m === mesActual ? " (en curso)" : ""}

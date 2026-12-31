@@ -194,7 +194,7 @@ export function AcumuladoMensualPanel({
 }) {
   const fdrMap = new Map(fueraRutaMensual.map((m) => [m.anio_mes, m]))
   const vrlMap = new Map(vrl.map((m) => [m.anio_mes, m]))
-  const meses = [...new Set([...fdrMap.keys(), ...vrlMap.keys()])].sort().reverse().slice(0, 13)
+  const meses = [...new Set([...fdrMap.keys(), ...vrlMap.keys()])].sort().reverse()
 
   if (meses.length === 0) {
     return (

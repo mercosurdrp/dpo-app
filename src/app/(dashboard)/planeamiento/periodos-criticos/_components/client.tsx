@@ -1,5 +1,6 @@
 "use client"
 
+import { anioEnCurso } from "@/lib/anio"
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -234,7 +235,8 @@ export function PeriodosCriticosClient({
   // Mapa por año + lista ordenada de años disponibles (con al menos 1 día con datos)
   const { aniosDisponibles, diasPorAnio } = useMemo(() => {
     const byAnio: Record<number, DiaCalendario[]> = {}
-    const conDatos = new Set<number>()
+    // El año en curso va siempre, aunque todavía no tenga días cargados.
+    const conDatos = new Set<number>([anioEnCurso()])
     for (const d of dias) {
       const a = d.anio
       if (!byAnio[a]) byAnio[a] = []

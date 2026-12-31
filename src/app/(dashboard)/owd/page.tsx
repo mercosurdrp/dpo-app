@@ -1,10 +1,16 @@
+import { anioDeParam } from "@/lib/anio"
 import { getOwdTemplates } from "@/actions/owd"
 import { requireAuth } from "@/lib/session"
 import { OwdLandingClient } from "./owd-landing-client"
 
-export default async function OwdPage() {
+export default async function OwdPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string }>
+}) {
+  const anio = anioDeParam((await searchParams).anio)
   const profile = await requireAuth()
-  const res = await getOwdTemplates()
+  const res = await getOwdTemplates(anio)
 
   if ("error" in res) {
     return (
@@ -17,6 +23,7 @@ export default async function OwdPage() {
 
   return (
     <OwdLandingClient
+      anio={anio}
       templates={res.data}
       isAdmin={profile.role === "admin"}
       canAgenda={profile.role === "admin" || profile.role === "supervisor"}

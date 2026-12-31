@@ -1,5 +1,6 @@
 "use client"
 
+import { mesesDesdeElInicio } from "@/lib/anio"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ChevronRight, CircleAlert, Loader2, ShieldCheck } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -128,7 +129,7 @@ function ultimosMeses(hoy: string, cantidad: number) {
 const DIAS_RECLAMABLES = 2
 
 export function AdherenciaChecklistCard() {
-  const meses = useMemo(() => ultimosMeses(hoyArg(), 6), [])
+  const meses = useMemo(() => ultimosMeses(hoyArg(), mesesDesdeElInicio(6)), [])
   const [rango, setRango] = useState(meses[0].id)
   const [data, setData] = useState<AdherenciaChecklist | null>(null)
   const [error, setError] = useState<string | null>(null)

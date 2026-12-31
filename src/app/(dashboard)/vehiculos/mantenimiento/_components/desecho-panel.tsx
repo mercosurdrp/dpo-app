@@ -14,6 +14,8 @@
  * evidencia ambiental, sin cargar lo mismo dos veces.
  */
 
+import { anioEnCurso, aniosDeFechas } from "@/lib/anio"
+import { SelectorAnio } from "@/components/selector-anio"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import { Paperclip, Recycle, Trash2, Undo2 } from "lucide-react"
@@ -92,7 +94,8 @@ export function DesechoPanel({
     [neumaticos]
   )
 
-  const anio = hoyISO().slice(0, 4)
+  const [anioSel, setAnioSel] = useState(anioEnCurso)
+  const anio = String(anioSel)
   const retiradasAnio = retiros
     .filter((r) => r.fecha?.slice(0, 4) === anio)
     .reduce((a, r) => a + Number(r.cantidad ?? 0), 0)
@@ -328,6 +331,13 @@ export function DesechoPanel({
           </p>
         ) : (
           <div className="overflow-x-auto">
+            <div className="float-right">
+              <SelectorAnio
+                anio={anioSel}
+                anios={aniosDeFechas(retiros.map((r) => r.fecha))}
+                onChange={setAnioSel}
+              />
+            </div>
             <p className="mb-1 text-sm font-medium">
               Retiros ({retiros.length}) · {retiradasAnio} cubiertas en {anio}
               {sinCertificado > 0 && (

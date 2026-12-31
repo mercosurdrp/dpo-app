@@ -113,8 +113,11 @@ export async function buildMiIncentivoPampeana(
     supabase
       .from("pc_incentivos_registro")
       .select("anio, mes, ambito, equipo, posicion, premio, foto_path")
-      .eq("anio", anio)
-      .order("mes", { ascending: false }),
+      // Hasta el año pedido, no sólo ese: en enero se sigue viendo el podio de diciembre.
+      .lte("anio", anio)
+      .order("anio", { ascending: false })
+      .order("mes", { ascending: false })
+      .limit(200),
   ])
   if (!prog) return null
 
@@ -131,8 +134,8 @@ export async function buildMiIncentivoPampeana(
     foto_path: string | null
   }
   const registros = ((regs ?? []) as Reg[]).filter((r) => r.ambito === AMBITO_ENTREGA && r.posicion)
-  const ultimoMes = registros.length > 0 ? registros[0].mes : null
-  const delMes = ultimoMes != null ? registros.filter((r) => r.mes === ultimoMes) : []
+  const ultimo = registros[0] ?? null
+  const delMes = ultimo ? registros.filter((r) => r.anio === ultimo.anio && r.mes === ultimo.mes) : []
 
   const paths = delMes.map((r) => r.foto_path).filter((x): x is string => !!x)
   const urlByPath: Record<string, string> = {}
@@ -163,6 +166,6 @@ export async function buildMiIncentivoPampeana(
     medidos: medidos.filter((k) => k.medido).length,
     mi_premio: mio ? aItem(mio) : null,
     podio: delMes.map(aItem),
-    podio_mes: ultimoMes != null ? { anio: delMes[0].anio, mes: ultimoMes } : null,
+    podio_mes: ultimo ? { anio: ultimo.anio, mes: ultimo.mes } : null,
   }
 }

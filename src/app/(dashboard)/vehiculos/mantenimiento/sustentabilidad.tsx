@@ -17,7 +17,10 @@
 // se repite en las OT: esos son indicadores de confiabilidad y seguridad, no
 // ecológicos, y los puntúan el 2.2 y el 3.4. El 4.3 exige impacto ambiental.
 
-import { useMemo } from "react"
+import { agregadoCo2 } from "@/lib/vehiculos/sustentabilidad"
+import { anioEnCurso, hoyArgentina } from "@/lib/anio"
+import { SelectorAnio } from "@/components/selector-anio"
+import { useMemo, useState } from "react"
 import { FileDown, Leaf, Printer, Recycle, TrendingDown, TrendingUp, Minus } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -77,9 +80,22 @@ export function Sustentabilidad({
   neumaticos: Neumatico[]
   recapados: Recapado[]
 }) {
-  const mesActual = new Date().toISOString().slice(0, 7)
+  const [anio, setAnio] = useState(anioEnCurso)
+  // Mes de corte: el que corre, o enero del siguiente si el año ya cerró.
+  const mesActual = anio === anioEnCurso() ? hoyArgentina().slice(0, 7) : `${anio + 1}-01`
 
-  const meses = useMemo(() => datos.porMes.slice(-13), [datos.porMes])
+  const meses = useMemo(
+    () => datos.porMes.filter((m) => m.mes <= `${anio}-12`).slice(-13),
+    [datos.porMes, anio]
+  )
+  const totalAnio = useMemo(() => {
+    const delAnio = datos.porMes.filter((m) => m.mes.startsWith(`${anio}-`))
+    return agregadoCo2(
+      delAnio.reduce((a, m) => a + m.litros, 0),
+      delAnio.reduce((a, m) => a + m.km, 0),
+      datos.factor
+    )
+  }, [datos.porMes, datos.factor, anio])
   const mesCerrado = useMemo(
     () => [...meses].reverse().find((m) => m.mes < mesActual) ?? null,
     [meses, mesActual]
@@ -97,8 +113,8 @@ export function Sustentabilidad({
 
   const recup = useMemo(() => recuperacionPorMes(neumaticos, recapados), [neumaticos, recapados])
   const recupAnio = useMemo(
-    () => recuperacionDelAnio(recup, mesActual.slice(0, 4)),
-    [recup, mesActual]
+    () => recuperacionDelAnio(recup, String(anio)),
+    [recup, anio]
   )
 
   const tRecup = useMemo(
@@ -140,6 +156,8 @@ export function Sustentabilidad({
         </div>
       </div>
 
+      <SelectorAnio anio={anio} desde={anioEnCurso() - 1} onChange={setAnio} />
+
       {/* ============ PI 1 · emisiones ============ */}
       <Card>
         <CardHeader className="pb-3">
@@ -162,19 +180,19 @@ export function Sustentabilidad({
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <KpiCard
               label="CO₂ del año"
-              valor={`${fmtNum(datos.anio.co2Kg / 1000, 1)} t`}
-              sub={`${fmtNum(datos.anio.litros)} litros · ${fmtNum(datos.anio.km)} km`}
+              valor={`${fmtNum(totalAnio.co2Kg / 1000, 1)} t`}
+              sub={`${fmtNum(totalAnio.litros)} litros · ${fmtNum(totalAnio.km)} km`}
               dpo="4.3"
             />
             <KpiCard
               label="PI del año"
               valor={
-                datos.anio.co2Por100Km != null ? `${fmtNum(datos.anio.co2Por100Km, 1)} kg/100 km` : "—"
+                totalAnio.co2Por100Km != null ? `${fmtNum(totalAnio.co2Por100Km, 1)} kg/100 km` : "—"
               }
               estado={
-                datos.anio.co2Por100Km == null
+                totalAnio.co2Por100Km == null
                   ? "neutro"
-                  : datos.anio.co2Por100Km <= META_CO2_100KM
+                  : totalAnio.co2Por100Km <= META_CO2_100KM
                     ? "ok"
                     : "alerta"
               }

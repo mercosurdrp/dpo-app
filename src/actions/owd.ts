@@ -1,5 +1,7 @@
 "use server"
 
+import { traerTodas } from "@/lib/supabase/paginar"
+import { anioEnCurso, finDeAnio } from "@/lib/anio"
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth, requireRole } from "@/lib/session"
@@ -71,7 +73,7 @@ interface OwdKpis {
 // =============================================
 
 // Landing /owd: todas las plantillas activas con contexto del punto + KPIs del mes
-export async function getOwdTemplates(): Promise<
+export async function getOwdTemplates(anio: number = anioEnCurso()): Promise<
   { data: OwdTemplateResumen[] } | { error: string }
 > {
   try {
@@ -94,7 +96,9 @@ export async function getOwdTemplates(): Promise<
       supabase
         .from("owd_observaciones")
         .select("template_id, fecha, pct_cumplimiento")
-        .in("template_id", templateIds),
+        .in("template_id", templateIds)
+        .gte("fecha", `${anio}-01-01`)
+        .lte("fecha", `${anio}-12-31`),
     ])
     if (pregRes.error) return { error: pregRes.error.message }
     if (itemsRes.error) return { error: itemsRes.error.message }
@@ -123,9 +127,8 @@ export async function getOwdTemplates(): Promise<
       if (it.active) itemsCount.set(it.template_id, (itemsCount.get(it.template_id) ?? 0) + 1)
     }
 
-    const now = new Date()
-    const mesActual = now.getMonth() + 1
-    const yearActual = now.getFullYear()
+    // En un año cerrado, el mes de referencia es diciembre.
+    const [yearActual, mesActual] = finDeAnio(anio).split("-").map(Number)
     const obsByTemplate = new Map<
       string,
       { totalPct: number; total: number; mesPct: number; mes: number }
@@ -765,7 +768,7 @@ export async function createObservacion(
 
 export async function getObservaciones(
   templateId: string,
-  filters?: { limit?: number; supervisor?: string; empleado?: string },
+  filters?: { limit?: number; supervisor?: string; empleado?: string; anio?: number },
 ): Promise<{ data: OwdObservacion[] } | { error: string }> {
   try {
     await requireAuth()
@@ -777,6 +780,8 @@ export async function getObservaciones(
       .order("fecha", { ascending: false })
       .order("hora", { ascending: false })
 
+    if (filters?.anio)
+      query = query.gte("fecha", `${filters.anio}-01-01`).lte("fecha", `${filters.anio}-12-31`)
     if (filters?.supervisor) query = query.eq("supervisor", filters.supervisor)
     if (filters?.empleado) query = query.eq("empleado_observado", filters.empleado)
     if (filters?.limit) query = query.limit(filters.limit)
@@ -1001,6 +1006,7 @@ export async function deleteObservacion(
 
 export async function getOwdKpis(
   templateId: string,
+  anio: number = anioEnCurso(),
 ): Promise<{ data: OwdKpis } | { error: string }> {
   try {
     await requireAuth()
@@ -1016,6 +1022,8 @@ export async function getOwdKpis(
         .from("owd_observaciones")
         .select("*")
         .eq("template_id", templateId)
+        .gte("fecha", `${anio}-01-01`)
+        .lte("fecha", `${anio}-12-31`)
         .order("fecha", { ascending: true }),
       supabase.from("owd_items").select("*").eq("template_id", templateId).eq("active", true),
     ])
@@ -1061,12 +1069,18 @@ export async function getOwdKpis(
     const itemIds = items.map((i) => i.id)
     let respuestas: OwdRespuesta[] = []
     if (itemIds.length > 0) {
-      const { data: respData, error: errR } = await supabase
-        .from("owd_respuestas")
-        .select("*")
-        .in("item_id", itemIds)
-      if (errR) return { error: errR.message }
-      respuestas = (respData || []) as OwdRespuesta[]
+      // Paginado (PostgREST corta en 1000) y sólo de las observaciones del año.
+      const delAnio = new Set(observaciones.map((o) => o.id))
+      respuestas = (
+        await traerTodas<OwdRespuesta>((desde, hasta) =>
+          supabase
+            .from("owd_respuestas")
+            .select("*")
+            .in("item_id", itemIds)
+            .order("id")
+            .range(desde, hasta),
+        )
+      ).filter((r) => delAnio.has(r.observacion_id))
     }
 
     const totalObservaciones = observaciones.length
@@ -1076,9 +1090,8 @@ export async function getOwdKpis(
           100,
       ) / 100
 
-    const now = new Date()
-    const mesActual = now.getMonth() + 1
-    const yearActual = now.getFullYear()
+    // En un año cerrado, el mes de referencia es diciembre.
+    const [yearActual, mesActual] = finDeAnio(anio).split("-").map(Number)
     const obsDelMes = observaciones.filter((o) => {
       const d = new Date(o.fecha + "T12:00:00")
       return d.getMonth() + 1 === mesActual && d.getFullYear() === yearActual
@@ -1197,6 +1210,7 @@ export async function getOwdKpis(
 
 export async function getOwdTendenciaOperarios(
   templateId: string,
+  anio: number = anioEnCurso(),
 ): Promise<{ data: OwdTendenciaOperario[] } | { error: string }> {
   try {
     await requireAuth()
@@ -1212,6 +1226,8 @@ export async function getOwdTendenciaOperarios(
         .from("owd_observaciones")
         .select("id, empleado_observado, rol_empleado, fecha, pct_cumplimiento")
         .eq("template_id", templateId)
+        .gte("fecha", `${anio}-01-01`)
+        .lte("fecha", `${anio}-12-31`)
         .order("fecha", { ascending: true }),
       // Con los inactivos: si la plantilla se acortó, las observaciones viejas
       // siguen contando para la tendencia del operario.
@@ -1245,12 +1261,18 @@ export async function getOwdTendenciaOperarios(
     const itemIds = items.map((i) => i.id)
     let respuestas: OwdRespuesta[] = []
     if (itemIds.length > 0) {
-      const { data: respData, error: errR } = await supabase
-        .from("owd_respuestas")
-        .select("observacion_id, item_id, resultado")
-        .in("item_id", itemIds)
-      if (errR) return { error: errR.message }
-      respuestas = (respData || []) as OwdRespuesta[]
+      // Paginado (PostgREST corta en 1000) y sólo de las observaciones del año.
+      const delAnio = new Set(observaciones.map((o) => o.id))
+      respuestas = (
+        await traerTodas<OwdRespuesta>((desde, hasta) =>
+          supabase
+            .from("owd_respuestas")
+            .select("observacion_id, item_id, resultado")
+            .in("item_id", itemIds)
+            .order("id")
+            .range(desde, hasta),
+        )
+      ).filter((r) => delAnio.has(r.observacion_id))
     }
 
     // Agrupo respuestas por observación

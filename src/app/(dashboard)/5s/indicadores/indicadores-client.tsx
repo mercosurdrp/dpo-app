@@ -1,5 +1,6 @@
 "use client"
 
+import { mesesDesdeElInicio } from "@/lib/anio"
 import { useMemo, useState, useTransition } from "react"
 import { toast } from "sonner"
 import {
@@ -163,9 +164,9 @@ export function IndicadoresClient({
   const [criticos, setCriticos] = useState(criticosInicial)
   const [isPending, startTransition] = useTransition()
 
-  // Últimos 12 meses desde "hoy" (periodoInicial)
+  // Todos los meses desde enero de 2026 (12 como mínimo)
   const opcionesMes = useMemo(
-    () => buildUltimosMeses(periodoInicial, 12),
+    () => buildUltimosMeses(periodoInicial, mesesDesdeElInicio(12)),
     [periodoInicial]
   )
   const opcionesMesItems = useMemo(() => {

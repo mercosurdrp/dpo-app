@@ -2082,7 +2082,7 @@ export async function getChecklistsMtto(): Promise<
         .select("id, fecha, dominio, chofer, tipo, resultado, observaciones")
         .not("observaciones", "is", null)
         .order("fecha", { ascending: false })
-        .limit(300),
+        .limit(1000),
     ])
     if (respRes.error) throw new Error(respRes.error.message)
     if (cvRes.error) throw new Error(cvRes.error.message)

@@ -1,3 +1,4 @@
+import { mesesDesdeElInicio } from "@/lib/anio"
 import Link from "next/link"
 import { ArrowLeft, Route } from "lucide-react"
 import { redirect } from "next/navigation"
@@ -35,8 +36,8 @@ export default async function FueraDeRutaPage({
 
   const [fueraRutaRes, frMensualRes, vrl, semaforoRes] = await Promise.all([
     getFueraRuta(fecha),
-    getFueraRutaMensual(13),
-    getVrlMensual(13),
+    getFueraRutaMensual(mesesDesdeElInicio(13)),
+    getVrlMensual(mesesDesdeElInicio(13)),
     getFueraRutaSemaforoMes(fecha.slice(0, 7)),
   ])
   const fueraRuta =

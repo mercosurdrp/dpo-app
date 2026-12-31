@@ -1,5 +1,7 @@
 "use client"
 
+import { anioEnCurso } from "@/lib/anio"
+import { SelectorAnio } from "@/components/selector-anio"
 import Link from "next/link"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -10,6 +12,7 @@ import { esPorCobertura } from "@/lib/warehouse/owd-padron"
 import { textoPuntosExtra } from "@/lib/owd-puntos"
 
 interface Props {
+  anio: number
   templates: OwdTemplateResumen[]
   isAdmin: boolean
   canAgenda: boolean
@@ -21,17 +24,19 @@ function pctColor(pct: number) {
   return "text-red-600"
 }
 
-export function OwdLandingClient({ templates, isAdmin, canAgenda }: Props) {
+export function OwdLandingClient({ anio, templates, isAdmin, canAgenda }: Props) {
+  const mesRef = anio === anioEnCurso() ? "este mes" : `en dic ${anio}`
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">OWD</h1>
           <p className="text-sm text-muted-foreground">
             Observación en el puesto de trabajo. Cada punto del manual DPO con plantilla aparece acá.
           </p>
         </div>
-        <div className="flex flex-shrink-0 gap-2">
+        <div className="flex flex-shrink-0 items-center gap-2">
+          <SelectorAnio anio={anio} />
           {canAgenda && (
             <Link href="/owd/calendario">
               <Button variant="outline">
@@ -68,7 +73,7 @@ export function OwdLandingClient({ templates, isAdmin, canAgenda }: Props) {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {templates.map((t) => (
-            <Link key={t.template.id} href={`/owd/${t.template.id}`} className="group">
+            <Link key={t.template.id} href={`/owd/${t.template.id}${anio === anioEnCurso() ? "" : `?anio=${anio}`}`} className="group">
               <Card className="h-full transition-shadow hover:shadow-md">
                 <CardContent className="space-y-3 pt-6">
                   <div className="flex items-center gap-2">
@@ -100,8 +105,8 @@ export function OwdLandingClient({ templates, isAdmin, canAgenda }: Props) {
                       {/* Sin meta = plantilla por cobertura del padrón. Antes esto
                           miraba el nombre del pilar; ahora lo decide el dato. */}
                       {esPorCobertura(t.template) || t.template.meta_mensual === null
-                        ? `${t.obs_mes} este mes`
-                        : `${t.obs_mes}/${t.template.meta_mensual} este mes`}
+                        ? `${t.obs_mes} ${mesRef}`
+                        : `${t.obs_mes}/${t.template.meta_mensual} ${mesRef}`}
                     </span>
                     <span className={`font-bold ${pctColor(t.pct_cumplimiento_mes)}`}>
                       {t.obs_mes > 0 ? `${t.pct_cumplimiento_mes.toFixed(0)}%` : "—"}

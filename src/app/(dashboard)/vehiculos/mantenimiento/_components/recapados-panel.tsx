@@ -13,6 +13,8 @@
  * lleva cada goma y qué hay hoy en poder del recapador.
  */
 
+import { anioEnCurso, aniosDeFechas } from "@/lib/anio"
+import { SelectorAnio } from "@/components/selector-anio"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import {
@@ -121,7 +123,8 @@ export function RecapadosPanel({
     [neumaticos]
   )
 
-  const anio = hoyISO().slice(0, 4)
+  const [anioSel, setAnioSel] = useState(anioEnCurso)
+  const anio = String(anioSel)
   const resumen = useMemo(() => {
     let enRecapador = 0
     let recibidasAnio = 0
@@ -178,6 +181,11 @@ export function RecapadosPanel({
       </CardHeader>
 
       <CardContent className="space-y-4">
+        <SelectorAnio
+          anio={anioSel}
+          anios={aniosDeFechas(recapados.map((r) => r.fecha_retorno))}
+          onChange={setAnioSel}
+        />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Dato
             label="En el recapador"

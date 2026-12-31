@@ -30,6 +30,16 @@ export function aniosHasta(desde = PRIMER_ANIO, hasta = anioEnCurso()): number[]
   return out
 }
 
+/** Años presentes en una lista de fechas, más el año en curso. */
+export function aniosDeFechas(fechas: (string | null | undefined)[]): number[] {
+  const s = new Set<number>([anioEnCurso()])
+  for (const f of fechas) {
+    const a = Number(f?.slice(0, 4))
+    if (a > 2000) s.add(a)
+  }
+  return [...s].sort((a, b) => b - a)
+}
+
 /** Lee ?anio= de la URL; si falta o está fuera de rango, el año en curso. */
 export function anioDeParam(
   valor: string | string[] | undefined,
@@ -55,6 +65,16 @@ export function delAnioOAbiertos<T extends { year: number | null }>(
   return filas.filter(
     (f) => f.year === anio || (enCurso && (f.year == null || f.year < anio) && abierto(f)),
   )
+}
+
+/**
+ * Cantidad de meses para que un selector de mes llegue hasta enero de
+ * `PRIMER_ANIO`, contando el actual (con un mínimo).
+ */
+export function mesesDesdeElInicio(minimo = 0): number {
+  const hoy = hoyArgentina()
+  const n = (Number(hoy.slice(0, 4)) - PRIMER_ANIO) * 12 + Number(hoy.slice(5, 7))
+  return Math.max(minimo, n)
 }
 
 /** Último día a mirar de un año: hoy si es el que corre, 31/12 si ya cerró. */
