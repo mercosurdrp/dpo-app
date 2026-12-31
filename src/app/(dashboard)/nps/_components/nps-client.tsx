@@ -28,6 +28,7 @@ import type {
 import type { NpsPlan } from "@/actions/nps-planes"
 import type { PlanMarcable } from "@/components/plan-badge"
 import { SyncAviso } from "@/components/sync-aviso"
+import { SelectorAnio } from "@/components/selector-anio"
 import { ComparativoYtd } from "@/components/comparativo-ytd"
 import { metricasNps, type ComparativoYtd as ComparativoYtdData, type NpsYtdFila } from "@/lib/ytd"
 import { ClientesExplorador } from "./clientes-explorador"
@@ -180,6 +181,9 @@ export function NpsClient({ data, planesIniciales, cobertura, ytd }: Props) {
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <div>
+        <div className="float-right ml-4">
+          <SelectorAnio anio={resumen.anio} />
+        </div>
         <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-900">
           <HeartHandshake className="h-6 w-6 text-slate-500" />
           NPS — Análisis y plan centrado en el cliente
@@ -250,8 +254,8 @@ export function NpsClient({ data, planesIniciales, cobertura, ytd }: Props) {
             <p className="text-xs font-medium uppercase text-slate-500">
               NPS acumulado {resumen.anio}
             </p>
-            <p className={`text-3xl font-bold ${npsColor(resumen.nps)}`}>
-              {resumen.nps.toFixed(1)}
+            <p className={`text-3xl font-bold ${resumen.encuestas ? npsColor(resumen.nps) : "text-slate-400"}`}>
+              {resumen.encuestas ? resumen.nps.toFixed(1) : "—"}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               % promotores − % detractores

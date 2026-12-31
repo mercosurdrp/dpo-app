@@ -1,7 +1,7 @@
 "use server"
 
 import { requireAuth } from "@/lib/session"
-import { CLAVE_CUADRO_MENSUAL } from "@/lib/fotos"
+import { anioDeClaveCuadro } from "@/lib/fotos"
 import { recalcularCuadroMensual } from "@/actions/cuadro-mensual"
 import { recalcularKpiCombustible } from "@/actions/presupuesto-combustible-kpi"
 
@@ -22,8 +22,9 @@ export async function refrescarFotos(
   // Secuencial a propósito: son cálculos pesados y comparten la base.
   for (const clave of [...new Set(claves)].slice(0, 5)) {
     try {
-      if (clave === CLAVE_CUADRO_MENSUAL) {
-        const r = await recalcularCuadroMensual()
+      const anioCuadro = anioDeClaveCuadro(clave)
+      if (anioCuadro !== null) {
+        const r = await recalcularCuadroMensual(anioCuadro)
         if ("error" in r) errores.push(`${clave}: ${r.error}`)
         else renovadas.push(clave)
         continue

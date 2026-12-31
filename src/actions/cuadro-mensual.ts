@@ -1,10 +1,11 @@
 "use server"
 
+import { PRIMER_ANIO, anioEnCurso } from "@/lib/anio"
 import { esInItinere } from "@/lib/seguridad/in-itinere"
 import { createClient } from "@/lib/supabase/server"
 import { getPool } from "@/lib/mercosur-dashboard"
 import { requireAuth } from "@/lib/session"
-import { CLAVE_CUADRO_MENSUAL, conFoto, leerFoto, renovarFoto } from "@/lib/fotos"
+import { claveCuadroMensual, conFoto, leerFoto, renovarFoto } from "@/lib/fotos"
 import { IS_MISIONES } from "@/lib/empresa"
 import { getCumplimientoMes } from "@/actions/sla"
 import { buildWarehouseSerieDiaria } from "@/lib/warehouse/auto-indicadores"
@@ -37,7 +38,8 @@ import { cumplimientoPct } from "@/lib/ocupacion-bodega"
 
 type Result<T> = { data: T } | { error: string }
 
-const INICIO = "2026-01"
+/** Primer mes con datos: referencia de «días sin accidentes» si nunca hubo un LTI. */
+const INICIO = `${PRIMER_ANIO}-01`
 
 // ── helpers locales ──
 function avg(vals: number[]): number {
@@ -52,11 +54,14 @@ function diffDias(a: string, b: string): number {
 }
 
 /**
- * Cuadro Mensual de Indicadores por Pilar (Pampeana), de enero al mes en curso.
+ * Cuadro Mensual de Indicadores por Pilar (Pampeana) de un año: enero a
+ * diciembre, o hasta el mes en curso si es el año que corre.
  * Calcula todo automáticamente desde las fuentes existentes; los meses/celdas
  * sin dato quedan en null (gris en la UI). Solo Pampeana.
  */
-export async function getCuadroMensualIndicadores(): Promise<
+export async function getCuadroMensualIndicadores(
+  anio: number = anioEnCurso(),
+): Promise<
   Result<CuadroMensual>
 > {
   const profile = await requireAuth()
@@ -71,8 +76,8 @@ export async function getCuadroMensualIndicadores(): Promise<
   // `recalcularCuadroMensual` en segundo plano y refresca la página.
   try {
     const { datos } = await conFoto(
-      CLAVE_CUADRO_MENSUAL,
-      () => calcularCuadroMensual(),
+      claveCuadroMensual(anio),
+      () => calcularCuadroMensual(anio),
       profile.id,
     )
     return { data: datos }
@@ -84,7 +89,9 @@ export async function getCuadroMensualIndicadores(): Promise<
 }
 
 /** Recalcula en vivo y pisa la foto. Lo dispara el cliente cuando la foto venció. */
-export async function recalcularCuadroMensual(): Promise<Result<CuadroMensual>> {
+export async function recalcularCuadroMensual(
+  anio: number = anioEnCurso(),
+): Promise<Result<CuadroMensual>> {
   const profile = await requireAuth()
   if (IS_MISIONES) {
     return {
@@ -93,8 +100,8 @@ export async function recalcularCuadroMensual(): Promise<Result<CuadroMensual>> 
   }
   try {
     const datos = await renovarFoto(
-      CLAVE_CUADRO_MENSUAL,
-      () => calcularCuadroMensual(),
+      claveCuadroMensual(anio),
+      () => calcularCuadroMensual(anio),
       profile.id,
     )
     return { data: datos }
@@ -106,13 +113,18 @@ export async function recalcularCuadroMensual(): Promise<Result<CuadroMensual>> 
 }
 
 /** El cálculo en vivo, sin caché. Corre en el contexto del request (usa la sesión). */
-async function calcularCuadroMensual(): Promise<CuadroMensual> {
+async function calcularCuadroMensual(anio: number): Promise<CuadroMensual> {
   const mesActual = mesActualARG()
-  const meses = mesesEntre(INICIO, mesActual)
+  if (!Number.isInteger(anio) || anio < PRIMER_ANIO || `${anio}-01` > mesActual) {
+    throw new Error(`Año fuera de rango: ${anio}`)
+  }
+  // El año entero si ya cerró; hasta el mes en curso si es el que corre.
+  const ultimoMes = mesActual.startsWith(`${anio}-`) ? mesActual : `${anio}-12`
+  const meses = mesesEntre(`${anio}-01`, ultimoMes)
   const hoy = hoyARG()
-  const desde = `${INICIO}-01`
-  const diasMesActual = diasDelMes(mesActual)
-  const hasta = diasMesActual[diasMesActual.length - 1]
+  const desde = `${anio}-01-01`
+  const diasUltimoMes = diasDelMes(ultimoMes)
+  const hasta = diasUltimoMes[diasUltimoMes.length - 1]
 
   // Acumulador: id de indicador -> { mesKey -> celda }.
   const celdas: Record<string, Record<string, CeldaMes>> = {}
@@ -625,11 +637,10 @@ async function calcularCuadroMensual(): Promise<CuadroMensual> {
   // la misma tabla que carga el panel de Costo por Punto de Venta). Tabla chica
   // (una fila por mes), no necesita paginación.
   {
-    const anioInicio = Number(INICIO.slice(0, 4))
     const { data } = await supabase
       .from("costo_logistico_mensual")
       .select("anio, mes, distribucion, almacen")
-      .gte("anio", anioInicio)
+      .eq("anio", anio)
     for (const r of (data ?? []) as Array<{
       anio: number
       mes: number
@@ -1075,10 +1086,12 @@ export async function getDetalleBultosFamilia(
  * migración. El cuadro mensual propiamente dicho sigue usando
  * getCuadroMensualIndicadores, que sí calcula si falta la foto.
  */
-export async function getCuadroMensualFoto(): Promise<Result<CuadroMensual>> {
+export async function getCuadroMensualFoto(
+  anio: number = anioEnCurso(),
+): Promise<Result<CuadroMensual>> {
   await requireAuth()
   if (IS_MISIONES) return { error: "El cuadro mensual es sólo de Pampeana" }
-  const foto = await leerFoto<CuadroMensual>(CLAVE_CUADRO_MENSUAL)
+  const foto = await leerFoto<CuadroMensual>(claveCuadroMensual(anio))
   if (!foto) {
     return { error: "El cuadro mensual todavía no tiene foto; se está generando en segundo plano." }
   }

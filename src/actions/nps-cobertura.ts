@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
+import { anioEnCurso } from "@/lib/anio"
 
 type Result<T> = { data: T } | { error: string }
 
@@ -71,9 +72,9 @@ export interface NpsCoberturaData {
   }
 }
 
-const ANIO = 2026
-
-export async function getNpsCobertura(): Promise<Result<NpsCoberturaData>> {
+export async function getNpsCobertura(
+  anio: number = anioEnCurso(),
+): Promise<Result<NpsCoberturaData>> {
   try {
     await requireAuth()
     const supabase = await createClient()
@@ -82,14 +83,14 @@ export async function getNpsCobertura(): Promise<Result<NpsCoberturaData>> {
       supabase
         .from("v_nps_cobertura_mensual")
         .select("mes, enviadas, respondidas, tasa_respuesta, parcial")
-        .eq("anio", ANIO)
+        .eq("anio", anio)
         .order("mes"),
       supabase
         .from("v_nps_cobertura_promotor")
         .select(
           "promotor, clientes, enviadas, respondidas, tasa_respuesta, queja_abierta, promotor_apagado, nunca_respondio, hl_sin_voz",
         )
-        .eq("anio", ANIO),
+        .eq("anio", anio),
     ])
 
     if (mesRes.error) return { error: mesRes.error.message }
@@ -105,7 +106,7 @@ export async function getNpsCobertura(): Promise<Result<NpsCoberturaData>> {
         .select(
           "cod_cliente, nombre_cliente, promotor, localidad, enviadas, respondidas, envios_ignorados, ultima_respuesta, ultima_categoria, ultimo_score, ultimo_comentario, hl_anio, segmento, prioridad",
         )
-        .eq("anio", ANIO)
+        .eq("anio", anio)
         .neq("segmento", "respondiendo")
         .order("prioridad")
         .order("hl_anio", { ascending: false })
@@ -173,7 +174,7 @@ export async function getNpsCobertura(): Promise<Result<NpsCoberturaData>> {
 
     return {
       data: {
-        anio: ANIO,
+        anio,
         meses,
         promotores,
         clientes,

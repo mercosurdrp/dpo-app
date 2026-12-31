@@ -39,7 +39,7 @@ export async function getCostoHlMensual(
 ): Promise<Result<Record<number, CostoHlMes>>> {
   // Sólo la foto: si todavía no existe, la página sigue sin $/HL y el
   // cliente la genera en segundo plano. Nunca se calcula acá (tarda ~40 s).
-  const cuadro = await getCuadroMensualFoto()
+  const cuadro = await getCuadroMensualFoto(anio)
   if ("error" in cuadro) return { error: cuadro.error }
 
   const fila = (id: string) => cuadro.data.filas.find((f) => f.def.id === id)

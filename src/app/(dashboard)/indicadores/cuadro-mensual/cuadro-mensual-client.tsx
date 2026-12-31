@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { SelectorAnio } from "@/components/selector-anio"
 import {
   PILARES_ORDEN,
   PILAR_COLOR,
@@ -20,9 +21,10 @@ const INDICADORES_DETALLE = ["bultos_vendidos", "rechazo"]
 
 interface Props {
   data: CuadroMensual
+  anio: number
 }
 
-export function CuadroMensualClient({ data }: Props) {
+export function CuadroMensualClient({ data, anio }: Props) {
   const { meses, mesActual, filas, generadoEn } = data
   const [detalle, setDetalle] = useState<{ mes: string; bultos: number | null } | null>(
     null,
@@ -66,7 +68,7 @@ export function CuadroMensualClient({ data }: Props) {
     ]
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, "Cuadro Mensual")
-    XLSX.writeFile(wb, `cuadro-mensual-indicadores_${mesActual}.xlsx`)
+    XLSX.writeFile(wb, `cuadro-mensual-indicadores_${anio}.xlsx`)
   }
 
   const fechaGen = new Date(generadoEn).toLocaleString("es-AR", {
@@ -86,13 +88,18 @@ export function CuadroMensualClient({ data }: Props) {
             Cuadro Mensual de Indicadores
           </h1>
           <p className="text-sm text-muted-foreground">
-            Resumen mensual por pilar — Enero {meses[0]?.slice(0, 4)} al mes en
-            curso · Generado {fechaGen}
+            Resumen mensual por pilar — {meses.includes(mesActual)
+              ? `Enero ${anio} al mes en curso`
+              : `Año ${anio} completo`}{" "}
+            · Generado {fechaGen}
           </p>
         </div>
-        <Button onClick={exportar} variant="outline" size="sm">
-          <Download className="mr-2 h-4 w-4" /> Exportar Excel
-        </Button>
+        <div className="flex items-center gap-3">
+          <SelectorAnio anio={anio} />
+          <Button onClick={exportar} variant="outline" size="sm">
+            <Download className="mr-2 h-4 w-4" /> Exportar Excel
+          </Button>
+        </div>
       </div>
 
       {/* Tabla */}

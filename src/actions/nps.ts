@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
+import { anioEnCurso } from "@/lib/anio"
 import { evaluarSync, type CorridaSync } from "@/lib/sync-estado"
 
 type Result<T> = { data: T } | { error: string }
@@ -105,9 +106,9 @@ interface EncuestaRow {
   promotor: string | null
 }
 
-const ANIO = 2026
-
-export async function getNpsDashboard(): Promise<Result<NpsDashboardData>> {
+export async function getNpsDashboard(
+  anio: number = anioEnCurso(),
+): Promise<Result<NpsDashboardData>> {
   try {
     await requireAuth()
     const supabase = await createClient()
@@ -118,19 +119,19 @@ export async function getNpsDashboard(): Promise<Result<NpsDashboardData>> {
         .select(
           "fecha_enc, cod_cliente, nombre_cliente, localidad, score, categoria, driver_primario, drivers, comentario, promotor",
         )
-        .gte("fecha_enc", `${ANIO}-01-01`)
-        .lt("fecha_enc", `${ANIO + 1}-01-01`)
+        .gte("fecha_enc", `${anio}-01-01`)
+        .lt("fecha_enc", `${anio + 1}-01-01`)
         .order("fecha_enc", { ascending: true })
         .limit(10000),
       supabase
         .from("nps_metricas_mensuales")
         .select("anio, mes, rmd, rmd_puntuadas")
-        .eq("anio", ANIO),
+        .eq("anio", anio),
       // OTIF interno (def. de 109_pc_otif_real_desde_rechazos), ya agregado por mes.
       supabase
         .from("v_nps_otif_mensual")
         .select("mes, otif_interno")
-        .eq("anio", ANIO),
+        .eq("anio", anio),
       supabase
         .from("nps_sync_log")
         .select("ejecutado_en, ok, detalle")
@@ -177,7 +178,7 @@ export async function getNpsDashboard(): Promise<Result<NpsDashboardData>> {
     }
 
     const resumen: NpsResumen = {
-      anio: ANIO,
+      anio,
       nps,
       encuestas: total,
       promoters: cuenta.Promoter,

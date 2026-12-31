@@ -2,16 +2,24 @@ import { getNpsDashboard } from "@/actions/nps"
 import { getNpsCobertura } from "@/actions/nps-cobertura"
 import { listarPlanesNps } from "@/actions/nps-planes"
 import { getNpsYtd } from "@/actions/ytd"
+import { anioDeParam, anioEnCurso } from "@/lib/anio"
 import { NpsClient } from "./_components/nps-client"
 
 export const dynamic = "force-dynamic"
 
-export default async function NpsPage() {
+export default async function NpsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string }>
+}) {
+  const anio = anioDeParam((await searchParams).anio)
+  const enCurso = anio === anioEnCurso()
   const [datos, planes, cobertura, ytd] = await Promise.all([
-    getNpsDashboard(),
+    getNpsDashboard(anio),
     listarPlanesNps(),
-    getNpsCobertura(),
-    getNpsYtd(),
+    getNpsCobertura(anio),
+    // El comparativo es «a hoy»: sólo tiene sentido en el año en curso.
+    enCurso ? getNpsYtd() : null,
   ])
 
   if ("error" in datos) {

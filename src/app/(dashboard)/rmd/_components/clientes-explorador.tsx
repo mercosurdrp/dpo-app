@@ -95,6 +95,8 @@ function puntBadge(p: number): string {
 }
 
 interface Props {
+  /** Año que se está mirando: el detalle del cliente trae las notas de ese año. */
+  anio: number
   clientes: RmdCliente[]
   /** Planes de acción vivos: los que tienen foco en un cliente lo marcan acá. */
   planes: RmdPlan[]
@@ -104,6 +106,7 @@ interface Props {
 }
 
 export function ClientesExplorador({
+  anio,
   clientes,
   planes,
   onCrearPlan,
@@ -499,6 +502,7 @@ export function ClientesExplorador({
       {/* Modal de detalle del cliente (puntuaciones individuales) */}
       {clienteModal && (
         <ClienteModal
+          anio={anio}
           cliente={clienteModal}
           planesCliente={planesPorCliente.get(clienteModal.cod_cliente) ?? []}
           onClose={() => setClienteModal(null)}
@@ -514,12 +518,14 @@ export function ClientesExplorador({
 }
 
 export function ClienteModal({
+  anio,
   cliente,
   planesCliente = [],
   onClose,
   onCrearPlan,
   onVerPlan,
 }: {
+  anio: number
   cliente: RmdCliente
   /** Planes de acción que ya enfocan a este cliente. */
   planesCliente?: RmdPlan[]
@@ -534,7 +540,7 @@ export function ClienteModal({
     let cancel = false
     setPuntos(null)
     setError(null)
-    void getRmdPuntuacionesCliente(cliente.cod_cliente).then((res) => {
+    void getRmdPuntuacionesCliente(cliente.cod_cliente, anio).then((res) => {
       if (cancel) return
       if ("error" in res) setError(res.error)
       else setPuntos(res.data)
@@ -542,7 +548,7 @@ export function ClienteModal({
     return () => {
       cancel = true
     }
-  }, [cliente.cod_cliente])
+  }, [cliente.cod_cliente, anio])
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

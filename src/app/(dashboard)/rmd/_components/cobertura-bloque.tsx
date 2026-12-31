@@ -386,6 +386,7 @@ export function CoberturaBloque({
 
       {/* ---------- Plan de acción sobre la tasa ---------- */}
       <PlanesTasaCard
+        anio={data.anio}
         planes={planesTasa}
         resumen={resumen}
         meses={meses}

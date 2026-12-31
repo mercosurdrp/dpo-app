@@ -1,3 +1,4 @@
+import { anioEnCurso } from "@/lib/anio"
 import {
   getAniosDisponibles,
   getEerrAnual,
@@ -36,7 +37,7 @@ import {
 import { getProfile } from "@/lib/session"
 import { IS_MISIONES } from "@/lib/empresa"
 import {
-  CLAVE_CUADRO_MENSUAL,
+  claveCuadroMensual,
   claveKpiCombustible,
   clavesVencidas,
 } from "@/lib/fotos"
@@ -160,7 +161,11 @@ export default async function PresupuestoPage({
   // cliente las recalcula en segundo plano y refresca. Lo de arriba ya se
   // sirvió desde la última foto, por eso la página abre rápido.
   const fotosVencidas = mostrarIniciativas
-    ? await clavesVencidas([CLAVE_CUADRO_MENSUAL, claveKpiCombustible(anioActivo)])
+    ? await clavesVencidas([
+        // Un presupuesto futuro todavía no tiene cuadro mensual.
+        ...(anioActivo <= anioEnCurso() ? [claveCuadroMensual(anioActivo)] : []),
+        claveKpiCombustible(anioActivo),
+      ])
     : []
 
   if ("error" in tareasRes) {

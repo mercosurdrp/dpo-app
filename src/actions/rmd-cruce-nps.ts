@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
+import { anioEnCurso } from "@/lib/anio"
 
 /**
  * Cruce RMD × NPS: clientes que en el año votaron RMD detractor (1-3) o
@@ -88,7 +89,7 @@ function mapObs(o: any): CruceObservacion {
   }
 }
 
-export async function getRmdCruceNps(anio = 2026): Promise<Result<RmdCruceNpsData>> {
+export async function getRmdCruceNps(anio: number = anioEnCurso()): Promise<Result<RmdCruceNpsData>> {
   try {
     await requireAuth()
     const supabase = await createClient()

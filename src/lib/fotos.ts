@@ -10,8 +10,16 @@
  * Sólo servidor: lee y escribe con el cliente admin (service role).
  */
 import { createAdminClient } from "@/lib/supabase/admin"
+import { anioEnCurso } from "@/lib/anio"
 
-export const CLAVE_CUADRO_MENSUAL = "cuadro-mensual"
+/** Cuadro mensual: una foto por año. 2026 conserva la clave original (sin año). */
+export const claveCuadroMensual = (anio: number) =>
+  anio === 2026 ? "cuadro-mensual" : `cuadro-mensual-${anio}`
+export function anioDeClaveCuadro(clave: string): number | null {
+  if (clave === "cuadro-mensual") return 2026
+  const m = /^cuadro-mensual-(\d{4})$/.exec(clave)
+  return m ? Number(m[1]) : null
+}
 export const claveKpiCombustible = (anio: number) => `kpi-combustible-${anio}`
 
 /** Mapa de Costo por PDV: una foto por período (mes cargado o acumulado del año). */
@@ -21,6 +29,14 @@ export const claveMapaCosto = (p: PeriodoMapaCosto) =>
 
 /** Edad a partir de la cual una foto se considera vencida (los syncs son 1×día). */
 export const FOTO_MAX_EDAD_MS = 3 * 60 * 60 * 1000
+
+/** Un año cerrado casi no cambia: su foto se renueva como mucho una vez por día. */
+export const FOTO_MAX_EDAD_ANIO_CERRADO_MS = 24 * 60 * 60 * 1000
+
+function maxEdadDe(clave: string): number {
+  const anio = anioDeClaveCuadro(clave) ?? Number(/^kpi-combustible-(\d{4})$/.exec(clave)?.[1] ?? NaN)
+  return anio < anioEnCurso() ? FOTO_MAX_EDAD_ANIO_CERRADO_MS : FOTO_MAX_EDAD_MS
+}
 
 export interface Foto<T> {
   datos: T
@@ -94,7 +110,7 @@ export async function clavesVencidas(claves: string[]): Promise<string[]> {
     for (const r of (data ?? []) as { clave: string; generado_en: string }[]) {
       porClave.set(r.clave, r.generado_en)
     }
-    return claves.filter((c) => fotoVencida(porClave.get(c)))
+    return claves.filter((c) => fotoVencida(porClave.get(c), maxEdadDe(c)))
   } catch {
     return claves
   }

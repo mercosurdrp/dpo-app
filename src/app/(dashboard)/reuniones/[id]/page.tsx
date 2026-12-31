@@ -14,7 +14,7 @@ import {
 } from "@/actions/presupuesto-inversiones"
 import type { InversionesCapexReunionData } from "@/lib/reuniones-inversiones-capex"
 import {
-  CLAVE_CUADRO_MENSUAL,
+  claveCuadroMensual,
   claveKpiCombustible,
   clavesVencidas,
 } from "@/lib/fotos"
@@ -105,7 +105,7 @@ export default async function ReunionDetallePage({
     // El cuadro mensual y el KPI de combustible se sirvieron desde su última
     // foto; si venció, el cliente la recalcula en segundo plano y refresca.
     fotosVencidas = await clavesVencidas([
-      CLAVE_CUADRO_MENSUAL,
+      claveCuadroMensual(anio),
       claveKpiCombustible(anio),
     ])
   }

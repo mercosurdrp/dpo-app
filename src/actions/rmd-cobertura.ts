@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
+import { anioEnCurso } from "@/lib/anio"
 import {
   getChoferAsignado,
   getChoferPorDia,
@@ -85,10 +86,11 @@ export interface RmdCoberturaData {
   }
 }
 
-const ANIO = 2026
 const PAGINA = 1000
 
-export async function getRmdCobertura(): Promise<Result<RmdCoberturaData>> {
+export async function getRmdCobertura(
+  anio: number = anioEnCurso(),
+): Promise<Result<RmdCoberturaData>> {
   try {
     await requireAuth()
     const supabase = await createClient()
@@ -96,7 +98,7 @@ export async function getRmdCobertura(): Promise<Result<RmdCoberturaData>> {
     const { data: mesData, error: mesErr } = await supabase
       .from("v_rmd_cobertura_mensual")
       .select("mes, enviadas, puntuadas, tasa_respuesta, rmd, bajas, parcial")
-      .eq("anio", ANIO)
+      .eq("anio", anio)
       .order("mes")
     if (mesErr) return { error: mesErr.message }
 
@@ -109,7 +111,7 @@ export async function getRmdCobertura(): Promise<Result<RmdCoberturaData>> {
         .select(
           "cod_cliente, nombre_cliente, promotor, localidad, enviadas, puntuadas, envios_ignorados, tasa_respuesta, rmd, bajas, ultima_puntuacion, ultima_puntuacion_fecha, ultima_entrega, hl_anio, segmento, prioridad",
         )
-        .eq("anio", ANIO)
+        .eq("anio", anio)
         .order("prioridad")
         .order("hl_anio", { ascending: false })
         .range(desde, desde + PAGINA - 1)
@@ -164,7 +166,7 @@ export async function getRmdCobertura(): Promise<Result<RmdCoberturaData>> {
         .select(
           "vehiculo_entrega, fecha_entrega, pergamino, enviadas, puntuadas, suma_puntuacion, bajas",
         )
-        .eq("anio", ANIO)
+        .eq("anio", anio)
         .range(desde, desde + PAGINA - 1)
       if (error) return { error: error.message }
       const lote = (data ?? []) as unknown as DiaCamion[]
@@ -276,7 +278,7 @@ export async function getRmdCobertura(): Promise<Result<RmdCoberturaData>> {
 
     return {
       data: {
-        anio: ANIO,
+        anio,
         meses,
         choferes,
         clientes,

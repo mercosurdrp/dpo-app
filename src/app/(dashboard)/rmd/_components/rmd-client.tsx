@@ -24,6 +24,7 @@ import type {
   ResumenSorteoRmd,
 } from "@/actions/rmd-sorteo"
 import { SyncAviso } from "@/components/sync-aviso"
+import { SelectorAnio } from "@/components/selector-anio"
 import { ComparativoYtd } from "@/components/comparativo-ytd"
 import { metricasRmd, type ComparativoYtd as ComparativoYtdData, type RmdYtdFila } from "@/lib/ytd"
 import {
@@ -198,6 +199,9 @@ export function RmdClient({
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <div>
+        <div className="float-right ml-4">
+          <SelectorAnio anio={resumen.anio} />
+        </div>
         <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-900">
           <Truck className="h-6 w-6 text-slate-500" />
           RMD — Rate My Delivery (calidad de entrega)
@@ -573,6 +577,7 @@ export function RmdClient({
 
       {/* Explorador de toda la base */}
       <ClientesExplorador
+        anio={resumen.anio}
         clientes={clientes}
         planes={planes}
         onCrearPlan={planParaCliente}
@@ -729,6 +734,7 @@ export function RmdClient({
       {/* Detalle del cliente abierto desde la vitrina de recuperados */}
       {recupModal && (
         <ClienteModal
+          anio={resumen.anio}
           cliente={recupModal}
           planesCliente={planesPorCliente.get(recupModal.cod_cliente) ?? []}
           onClose={() => setRecupModal(null)}

@@ -7,19 +7,27 @@ import {
   resumenSorteoRmd,
 } from "@/actions/rmd-sorteo"
 import { getRmdYtd } from "@/actions/ytd"
+import { anioDeParam, anioEnCurso } from "@/lib/anio"
 import { RmdClient } from "./_components/rmd-client"
 
 export const dynamic = "force-dynamic"
 
-export default async function RmdPage() {
+export default async function RmdPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ anio?: string }>
+}) {
+  const anio = anioDeParam((await searchParams).anio)
+  const enCurso = anio === anioEnCurso()
   const [datos, planes, cobertura, resumenSorteo, ganadores, ytd, cruce] = await Promise.all([
-    getRmdDashboard(),
+    getRmdDashboard(anio),
     listarPlanesRmd(),
-    getRmdCobertura(),
+    getRmdCobertura(anio),
     resumenSorteoRmd(),
     listarGanadoresSorteoRmd(),
-    getRmdYtd(),
-    getRmdCruceNps(),
+    // El comparativo es «a hoy»: sólo tiene sentido en el año en curso.
+    enCurso ? getRmdYtd() : null,
+    getRmdCruceNps(anio),
   ])
 
   if ("error" in datos) {

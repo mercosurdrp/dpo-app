@@ -1,0 +1,47 @@
+/**
+ * Año de trabajo de las pantallas con datos por mes.
+ *
+ * Regla: se abre SIEMPRE en el año en curso (el 1° de enero todo arranca de
+ * cero) y los años anteriores quedan enteros, a un clic, con <SelectorAnio>.
+ * Nunca escribir el año a mano en una consulta.
+ */
+
+/** Primer año con datos en la app. */
+export const PRIMER_ANIO = 2026
+
+/** Fecha de hoy en Argentina, "YYYY-MM-DD" (el server corre en UTC). */
+export function hoyArgentina(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date())
+}
+
+export function anioEnCurso(): number {
+  return Number(hoyArgentina().slice(0, 4))
+}
+
+/** Años para elegir, del más nuevo al más viejo. */
+export function aniosHasta(desde = PRIMER_ANIO, hasta = anioEnCurso()): number[] {
+  const out: number[] = []
+  for (let a = Math.max(desde, hasta); a >= Math.min(desde, hasta); a--) out.push(a)
+  return out
+}
+
+/** Lee ?anio= de la URL; si falta o está fuera de rango, el año en curso. */
+export function anioDeParam(
+  valor: string | string[] | undefined,
+  desde = PRIMER_ANIO,
+): number {
+  const actual = anioEnCurso()
+  const n = Number(Array.isArray(valor) ? valor[0] : valor)
+  return Number.isInteger(n) && n >= desde && n <= actual ? n : actual
+}
+
+/** Último día a mirar de un año: hoy si es el que corre, 31/12 si ya cerró. */
+export function finDeAnio(anio: number): string {
+  const hoy = hoyArgentina()
+  return anio === Number(hoy.slice(0, 4)) ? hoy : `${anio}-12-31`
+}

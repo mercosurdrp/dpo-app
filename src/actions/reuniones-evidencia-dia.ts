@@ -1,5 +1,6 @@
 "use server"
 
+import { anioEnCurso } from "@/lib/anio"
 import { getNpsDashboard } from "@/actions/nps"
 import { getRmdDashboard } from "@/actions/rmd"
 import { subirImagenGenerada } from "@/actions/reuniones-seccion-fotos"
@@ -25,6 +26,11 @@ function fmtFechaCorta(iso: string | null): string {
   return `${day}/${m}`
 }
 
+/** El acumulado es el del año de la reunión, no el de hoy. */
+function anioDe(fecha: string): number {
+  return Number((fecha ?? "").slice(0, 4)) || anioEnCurso()
+}
+
 /**
  * Genera la imagen-resumen del día de la sección RMD/NPS (con los KPIs reales
  * del dashboard) y la guarda como evidencia en la galería de la reunión.
@@ -40,7 +46,7 @@ export async function capturarEvidenciaDia(
     let pie = ""
 
     if (seccion === "rmd") {
-      const res = await getRmdDashboard()
+      const res = await getRmdDashboard(anioDe(fecha))
       if ("error" in res) return { error: res.error }
       const r = res.data.resumen
       titulo = `RMD ${r.anio}`
@@ -65,7 +71,7 @@ export async function capturarEvidenciaDia(
         ? `Actualizado al ${fmtFechaCorta(r.actualizado_en)}`
         : ""
     } else {
-      const res = await getNpsDashboard()
+      const res = await getNpsDashboard(anioDe(fecha))
       if ("error" in res) return { error: res.error }
       const r = res.data.resumen
       titulo = `NPS ${r.anio}`

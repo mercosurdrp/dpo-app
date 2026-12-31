@@ -6,12 +6,13 @@
 // un indicador (R5.2.4): o bien un indicador del Cuadro mensual (serie
 // automática) o bien uno con carga mensual a mano (TLP, RMD, NPS...).
 
+import { aniosHasta } from "@/lib/anio"
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth, getProfile } from "@/lib/session"
 import { archivosDelForm, subirArchivosAvance } from "@/lib/adjuntos-avance"
 import { registerActivity } from "@/lib/dpo-activity"
-import { CLAVE_CUADRO_MENSUAL, leerFoto } from "@/lib/fotos"
+import { claveCuadroMensual, leerFoto } from "@/lib/fotos"
 import { INDICADORES, type CuadroMensual } from "@/lib/indicadores/cuadro-mensual"
 import type {
   AplicacionEstado,
@@ -74,15 +75,17 @@ function lista(formData: FormData, key: string): string[] {
 // ---------- Lectura ----------
 
 async function serieDelCuadro(
-  cuadro: CuadroMensual | null,
+  cuadros: CuadroMensual[],
   indicadorId: string,
 ): Promise<AplicacionValor[]> {
-  if (!cuadro) return []
-  const fila = cuadro.filas.find((f) => f.def.id === indicadorId)
-  if (!fila) return []
-  return cuadro.meses.map((mes) => {
-    const c = fila.celdas[mes]
-    return { mes, valor: c?.valor ?? null, nota: c?.parcial ? "Mes en curso (parcial)" : null }
+  // Una foto por año: la serie las une para comparar antes y después de aplicar.
+  return cuadros.flatMap((cuadro) => {
+    const fila = cuadro.filas.find((f) => f.def.id === indicadorId)
+    if (!fila) return []
+    return cuadro.meses.map((mes) => {
+      const c = fila.celdas[mes]
+      return { mes, valor: c?.valor ?? null, nota: c?.parcial ? "Mes en curso (parcial)" : null }
+    })
   })
 }
 
@@ -91,7 +94,7 @@ export async function listBenchs(): Promise<Result<Bench[]>> {
     await requireAuth()
     const supabase = await createClient()
 
-    const [benchsRes, evidRes, aplRes, valRes, foto] = await Promise.all([
+    const [benchsRes, evidRes, aplRes, valRes, fotos] = await Promise.all([
       supabase
         .from("benchmarking_benchs")
         .select("*, creador:profiles!benchmarking_benchs_created_by_fkey(nombre)")
@@ -100,7 +103,11 @@ export async function listBenchs(): Promise<Result<Bench[]>> {
       supabase.from("benchmarking_evidencias").select("*").order("created_at", { ascending: false }),
       supabase.from("benchmarking_aplicaciones").select("*").order("created_at", { ascending: true }),
       supabase.from("benchmarking_aplicaciones_valores").select("*").order("mes", { ascending: true }),
-      leerFoto<CuadroMensual>(CLAVE_CUADRO_MENSUAL),
+      Promise.all(
+        aniosHasta()
+          .reverse()
+          .map((a) => leerFoto<CuadroMensual>(claveCuadroMensual(a))),
+      ),
     ])
     if (benchsRes.error) {
       // Tabla inexistente: el módulo no está habilitado en esta base.
@@ -155,7 +162,7 @@ export async function listBenchs(): Promise<Result<Bench[]>> {
       valPorApl.set(v.aplicacion_id, arr)
     }
 
-    const cuadro = foto?.datos ?? null
+    const cuadros = fotos.flatMap((f) => (f ? [f.datos] : []))
     const aplPorBench = new Map<string, BenchAplicacion[]>()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for (const a of (aplRes.data ?? []) as any[]) {
@@ -163,7 +170,7 @@ export async function listBenchs(): Promise<Result<Bench[]>> {
       const def = a.indicador_id ? INDICADORES.find((d) => d.id === a.indicador_id) : undefined
       const serie =
         fuente === "cuadro"
-          ? await serieDelCuadro(cuadro, a.indicador_id)
+          ? await serieDelCuadro(cuadros, a.indicador_id)
           : (valPorApl.get(a.id) ?? [])
       const item: BenchAplicacion = {
         id: a.id,

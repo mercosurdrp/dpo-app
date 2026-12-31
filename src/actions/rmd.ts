@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { requireAuth } from "@/lib/session"
+import { anioEnCurso } from "@/lib/anio"
 import { evaluarSync, type CorridaSync } from "@/lib/sync-estado"
 // El chofer de una entrega se resuelve igual acá y en la solapa de cobertura,
 // así que los helpers viven en lib (un archivo "use server" solo puede exportar
@@ -139,10 +140,11 @@ export interface RmdPunto {
   chofer_exacto: boolean
 }
 
-const ANIO = 2026
 const PAGE = 1000
 
-export async function getRmdDashboard(): Promise<Result<RmdDashboardData>> {
+export async function getRmdDashboard(
+  anio: number = anioEnCurso(),
+): Promise<Result<RmdDashboardData>> {
   try {
     await requireAuth()
     const supabase = await createClient()
@@ -155,8 +157,8 @@ export async function getRmdDashboard(): Promise<Result<RmdDashboardData>> {
         .select(
           "cod_cliente, nombre_cliente, promotor, localidad, fecha_puntuacion, puntuacion, motivos, vehiculo_entrega, fecha_entrega",
         )
-        .gte("fecha_puntuacion", `${ANIO}-01-01`)
-        .lt("fecha_puntuacion", `${ANIO + 1}-01-01`)
+        .gte("fecha_puntuacion", `${anio}-01-01`)
+        .lt("fecha_puntuacion", `${anio + 1}-01-01`)
         .order("fecha_puntuacion", { ascending: true })
         .range(desde, desde + PAGE - 1)
       if (error) return { error: error.message }
@@ -169,7 +171,7 @@ export async function getRmdDashboard(): Promise<Result<RmdDashboardData>> {
       supabase
         .from("v_nps_otif_mensual")
         .select("mes, otif_interno")
-        .eq("anio", ANIO),
+        .eq("anio", anio),
       supabase
         .from("nps_sync_log")
         .select("ejecutado_en, ok, detalle")
@@ -202,7 +204,7 @@ export async function getRmdDashboard(): Promise<Result<RmdDashboardData>> {
       clientesSet.add(f.cod_cliente)
     }
     const resumen: RmdResumen = {
-      anio: ANIO,
+      anio,
       rmd: total ? round2(suma / total) : null,
       rmd_respuestas: total,
       detractores,
@@ -453,6 +455,7 @@ interface RmdPuntoRow {
 /** Puntuaciones individuales de un cliente (para el modal del explorador). */
 export async function getRmdPuntuacionesCliente(
   codCliente: number,
+  anio: number = anioEnCurso(),
 ): Promise<Result<RmdPunto[]>> {
   try {
     await requireAuth()
@@ -463,8 +466,8 @@ export async function getRmdPuntuacionesCliente(
         "fecha_puntuacion, fecha_entrega, nro_pedido, puntuacion, motivos, comentario, vehiculo_entrega, localidad",
       )
       .eq("cod_cliente", codCliente)
-      .gte("fecha_puntuacion", `${ANIO}-01-01`)
-      .lt("fecha_puntuacion", `${ANIO + 1}-01-01`)
+      .gte("fecha_puntuacion", `${anio}-01-01`)
+      .lt("fecha_puntuacion", `${anio + 1}-01-01`)
       .order("fecha_puntuacion", { ascending: false })
     if (error) return { error: error.message }
     const filas = (data ?? []) as unknown as RmdPuntoRow[]

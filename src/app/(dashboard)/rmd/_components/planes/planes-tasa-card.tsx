@@ -39,6 +39,8 @@ const fmt = (n: number, dec = 0) =>
   })
 
 interface Props {
+  /** Año de los datos que se muestran. */
+  anio: number
   /** Planes con foco en la tasa de respuesta (ya filtrados). */
   planes: RmdPlan[]
   /** Totales de meses cerrados: contra esto se mide el objetivo. */
@@ -56,6 +58,7 @@ interface Props {
  * planes se abren acá mismo, sin saltar a la solapa del panel.
  */
 export function PlanesTasaCard({
+  anio,
   planes,
   resumen,
   meses,
@@ -84,8 +87,9 @@ export function PlanesTasaCard({
     if (planes.length === 0) return null
     const primera = planes.map((p) => p.created_at).sort()[0]
     const d = new Date(primera)
-    const mesPlan = d.getMonth() + 1
-    if (d.getFullYear() !== new Date().getFullYear()) return null
+    // Un plan de un año anterior rige desde enero del año que se mira.
+    if (d.getFullYear() > anio) return null
+    const mesPlan = d.getFullYear() < anio ? 1 : d.getMonth() + 1
     const post = meses.filter((m) => m.mes >= mesPlan && m.enviadas > 0)
     if (post.length === 0) return { mesPlan, tasa: null, parcial: true }
     const enviadas = post.reduce((s, m) => s + m.enviadas, 0)
@@ -95,7 +99,7 @@ export function PlanesTasaCard({
       tasa: enviadas > 0 ? (puntuadas / enviadas) * 100 : null,
       parcial: post.some((m) => m.parcial),
     }
-  }, [planes, meses])
+  }, [planes, meses, anio])
 
   // Barra 0 → objetivo: cuánto del camino está recorrido.
   const avance =
